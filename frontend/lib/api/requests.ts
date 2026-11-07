@@ -5,11 +5,10 @@
  * instead of `seats_total` and no driver.
  */
 
-import { api } from './client';
+import { api, apiAll } from './client';
 import type {
   RideRequest,
   Recurrence,
-  ListResponse,
   SingleResponse,
 } from './types';
 
@@ -88,12 +87,11 @@ export type RideRequestListItem = Omit<RideRequest, 'passenger'> & {
 
 /** Active ride requests (Gesuche) in the region, soonest first. */
 export async function listActiveRideRequests(): Promise<RideRequestListItem[]> {
-  const query =
-    'filters[status][$eq]=active&sort=departure_at:asc&pagination[pageSize]=100';
-  const res = await api<ListResponse<RideRequestListItem>>(
-    `/api/ride-requests?${query}`
+  // Past Gesuche are filtered out server-side; all pages are fetched (no 100 cap).
+  return apiAll<RideRequestListItem>(
+    '/api/ride-requests',
+    'filters[status][$eq]=active&sort=departure_at:asc'
   );
-  return res.data ?? [];
 }
 
 /**

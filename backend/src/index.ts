@@ -1,5 +1,6 @@
 // import type { Core } from '@strapi/strapi';
 import { seedDev } from './seed';
+import { retirePastTrips } from './utils/cleanup';
 
 export default {
   /**
@@ -14,6 +15,12 @@ export default {
    * We use it to seed dev data when SEED=true and we're not in production.
    */
   async bootstrap({ strapi }: { strapi: any }) {
+    // Retire trips that ended while the server was down (the nightly job
+    // covers the rest). Fire-and-forget so startup isn't held up.
+    void retirePastTrips(strapi).catch((err: unknown) =>
+      strapi.log.error(`[cleanup] startup run failed: ${err}`)
+    );
+
     if (process.env.NODE_ENV === 'production') return;
     if (process.env.SEED !== 'true') return;
     await seedDev(strapi);

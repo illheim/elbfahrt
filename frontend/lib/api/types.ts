@@ -24,7 +24,7 @@ export type Recurrence = 'none' | 'weekly' | 'daily';
 
 export type RideStatus = 'active' | 'cancelled' | 'completed';
 
-export type RideRequestStatus = 'active' | 'fulfilled' | 'cancelled';
+export type RideRequestStatus = 'active' | 'fulfilled' | 'cancelled' | 'expired';
 
 export type BookingStatus =
   | 'confirmed'
@@ -153,6 +153,7 @@ export interface Booking {
   booked_at: string;
   status: BookingStatus;
   instance_date: string | null;
+  seats: number | null; // seats this booking holds; null on legacy rows = 1
 
   createdAt: string;
   updatedAt: string;

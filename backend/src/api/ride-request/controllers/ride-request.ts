@@ -14,6 +14,7 @@ import { factories } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
 import { SAFE_USER_FIELDS } from '../../../utils/safe-user';
 import { cappedRecurrenceUntil } from '../../../utils/recurrence';
+import { upcomingFilter } from '../../../utils/expiry';
 import {
   GESUCH_CONTACT_ENABLED,
   gesuchContact,
@@ -50,18 +51,16 @@ export default factories.createCoreController(
       // Overview shows OTHER people's Gesuche; the caller's own live under "Meine
       // Fahrten". Can't filter super.find by the `passenger` relation, so exclude
       // the caller's own by documentId (looked up via the document service).
+      // Gesuche that are already over (Lfd 7) are never listed.
+      const scope: object[] = [upcomingFilter(new Date())];
       if (user) {
         const own = await strapi
           .documents('api::ride-request.ride-request')
           .findMany({ filters: { passenger: { id: user.id } }, fields: ['id'] });
         const ownDocIds = own.map((r: any) => r.documentId).filter(Boolean);
-        if (ownDocIds.length > 0) {
-          const notOwn = { documentId: { $notIn: ownDocIds } };
-          ctx.query.filters = ctx.query.filters
-            ? { $and: [ctx.query.filters, notOwn] }
-            : notOwn;
-        }
+        if (ownDocIds.length > 0) scope.push({ documentId: { $notIn: ownDocIds } });
       }
+      ctx.query.filters = { $and: ctx.query.filters ? [ctx.query.filters, ...scope] : scope };
       return super.find(ctx);
     },
 

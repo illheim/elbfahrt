@@ -451,7 +451,10 @@ function RideCard({ ride }: { ride: RideListItem }) {
         onToggle={() => setOpen((v) => !v)}
         badge={
           <SeatsBadge>
-            {ride.seats_total} {ride.seats_total === 1 ? 'Platz' : 'Plätze'}
+            {/* One-off: what's still free (Lfd 14). Recurring: per day, see ride page. */}
+            {ride.seats_free !== undefined && ride.seats_free < ride.seats_total
+              ? `noch ${ride.seats_free} ${ride.seats_free === 1 ? 'Platz' : 'Plätze'}`
+              : `${ride.seats_total} ${ride.seats_total === 1 ? 'Platz' : 'Plätze'}`}
           </SeatsBadge>
         }
       />

@@ -284,18 +284,27 @@ export interface MatchScore {
   penalty: number; // 0 for full; higher = worse near-miss (for ranking)
 }
 
-// Combine a time gap (minutes) into the spatial gap (metres) for one penalty.
+// Near-miss limits (beta Lfd 15), checked SEPARATELY so a big miss in one
+// dimension can't hide behind a small one in the other. Testers accepted a
+// ride with the same start leaving ~65 min early as "hinreichend genau", but
+// called rides several km off "viel zu ungenau" — so space is strict, time
+// is lenient.
+/** How far past the summed radii each end (pickup, drop-off) may miss. */
+export const MAX_PARTIAL_GAP_M = 1000;
+/** How far past the combined time window pickup/drop-off may miss. */
+export const MAX_PARTIAL_LATE_MIN = 90;
+// For RANKING only: weigh a minute of time miss like 100 m of distance.
 const MIN_TO_M = 100;
-// Beyond this a same-day ride is too far off to be a useful "best match".
-const MAX_PARTIAL_PENALTY = 15000;
 
 /**
  * Score a ride as a candidate for a Gesuch, for VIEWING (ignores
  * `notify_on_match`, which only governs email). Returns null when the ride isn't
- * a candidate at all (inactive, own ride, no seats, different day, or too far
- * off). Otherwise the best (lowest-penalty) pickup→drop-off pairing:
+ * a candidate at all (inactive, own ride, no seats, different day, or outside
+ * the near-miss limits). Otherwise the best (lowest-penalty) pickup→drop-off
+ * pairing whose every gap is within the limits:
  *   penalty 0        → tier "full" (a real match)
- *   penalty > 0      → tier "partial" (the tester's same-day "bester Match")
+ *   penalty > 0      → tier "partial" ("Fast passend": each end ≤ 1 km past
+ *                      the radii, each time ≤ 90 min past the window)
  */
 export function scoreRideForGesuch(
   ride: MatchRide,
@@ -338,10 +347,18 @@ export function scoreRideForGesuch(
       const rDrop = rideMinuteAt(ride, j, len);
       const tp2 =
         rDrop !== null && gDrop !== null ? Math.max(0, Math.abs(rDrop - gDrop) - window) : 0;
+      if (
+        sp1 > MAX_PARTIAL_GAP_M ||
+        sp2 > MAX_PARTIAL_GAP_M ||
+        tp1 > MAX_PARTIAL_LATE_MIN ||
+        tp2 > MAX_PARTIAL_LATE_MIN
+      ) {
+        continue; // this pairing misses too much in one dimension
+      }
       const penalty = sp1 + sp2 + (tp1 + tp2) * MIN_TO_M;
       if (penalty < best) best = penalty;
     }
   }
-  if (best === Infinity || best > MAX_PARTIAL_PENALTY) return null;
+  if (best === Infinity) return null;
   return { tier: best === 0 ? 'full' : 'partial', penalty: Math.round(best) };
 }

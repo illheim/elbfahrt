@@ -11,11 +11,10 @@
  * those and only overrides `populate`.
  */
 
-import { api } from './client';
+import { api, apiAll } from './client';
 import type {
   Ride,
   Recurrence,
-  ListResponse,
   SingleResponse,
 } from './types';
 
@@ -27,7 +26,20 @@ export interface PublicDriver {
 
 export type RideListItem = Omit<Ride, 'driver'> & {
   driver: PublicDriver | null;
+  /** One-off rides in the overview list: seats still free (Lfd 14). */
+  seats_free?: number;
+  /**
+   * Ride page only: seats taken per day by upcoming confirmed bookings —
+   * "YYYY-MM-DD" for recurring rides, "once" for a one-off ride.
+   */
+  seats_taken?: Record<string, number>;
 };
+
+/** Seats still free on a given day (`date` null for a one-off ride). */
+export function seatsFree(ride: RideListItem, date: string | null): number {
+  const taken = ride.seats_taken?.[date ?? 'once'] ?? 0;
+  return Math.max(0, ride.seats_total - taken);
+}
 
 /**
  * Active rides in the region, soonest departure first. Filtering by
@@ -35,10 +47,8 @@ export type RideListItem = Omit<Ride, 'driver'> & {
  * this scale and avoids hand-building Strapi filter queries for fuzzy text.
  */
 export async function listActiveRides(): Promise<RideListItem[]> {
-  const query =
-    'filters[status][$eq]=active&sort=departure_at:asc&pagination[pageSize]=100';
-  const res = await api<ListResponse<RideListItem>>(`/api/rides?${query}`);
-  return res.data ?? [];
+  // Past rides are filtered out server-side; all pages are fetched (no 100 cap).
+  return apiAll<RideListItem>('/api/rides', 'filters[status][$eq]=active&sort=departure_at:asc');
 }
 
 /** Single ride by documentId. Throws ApiError (404 if not found). */

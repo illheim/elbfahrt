@@ -14,7 +14,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/auth/useRequireAuth';
 import { ApiError } from '@/lib/api/client';
-import { getRide, type RideListItem } from '@/lib/api/rides';
+import { getRide, seatsFree, type RideListItem } from '@/lib/api/rides';
 import { createBooking } from '@/lib/api/bookings';
 import { Departures } from '@/components/Departures';
 import {
@@ -31,6 +31,17 @@ function dateFromQuery(): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '';
 }
 
+/** `?seats=N` from a "Passende Fahrten" link pre-selects the Gesuch's seat count. */
+function seatsFromQuery(): number {
+  if (typeof window === 'undefined') return 1;
+  const n = Number(new URLSearchParams(window.location.search).get('seats'));
+  return Number.isInteger(n) && n >= 1 && n <= 8 ? n : 1;
+}
+
+const plaetze = (n: number) => `${n} ${n === 1 ? 'Platz' : 'Plätze'}`;
+/** Dative after "von": "noch 1 von 4 Plätzen frei". */
+const vonPlaetzen = (n: number) => `${n} ${n === 1 ? 'Platz' : 'Plätzen'}`;
+
 export default function RideDetailPage() {
   const { user, isLoading } = useRequireAuth();
   const { documentId } = useParams<{ documentId: string }>();
@@ -41,6 +52,7 @@ export default function RideDetailPage() {
   );
 
   const [instanceDate, setInstanceDate] = useState('');
+  const [seats, setSeats] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [booked, setBooked] = useState(false);
@@ -55,6 +67,7 @@ export default function RideDetailPage() {
         if (!active) return;
         setRide(r);
         if (r.recurrence !== 'none') setInstanceDate((cur) => cur || dateFromQuery());
+        setSeats(seatsFromQuery());
         setStatus('ok');
       })
       .catch((e) => {
@@ -65,6 +78,19 @@ export default function RideDetailPage() {
       active = false;
     };
   }, [user, documentId]);
+
+  // Free seats for the chosen day (one-off: the ride itself). Before a day is
+  // picked on a recurring ride we don't know yet → null.
+  const isRecurringRide = !!ride && ride.recurrence !== 'none';
+  const freeNow = !ride
+    ? null
+    : isRecurringRide
+      ? instanceDate
+        ? seatsFree(ride, instanceDate)
+        : null
+      : seatsFree(ride, null);
+  // Never offer more seats than are free; keep the user's pick otherwise.
+  const seatsWanted = Math.max(1, Math.min(seats, freeNow ?? ride?.seats_total ?? 1));
 
   async function book() {
     if (!ride) return;
@@ -79,6 +105,7 @@ export default function RideDetailPage() {
       await createBooking({
         ride: ride.documentId,
         instance_date: isRecurring ? instanceDate : null,
+        seats: seatsWanted,
       });
       setBooked(true);
     } catch (e) {
@@ -140,7 +167,13 @@ export default function RideDetailPage() {
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="rounded-full bg-warm-100 px-2 py-1 font-medium text-warm-600">
-            {ride.seats_total} {ride.seats_total === 1 ? 'Platz' : 'Plätze'}
+            {freeNow === null
+              ? `${plaetze(ride.seats_total)} je Fahrt`
+              : freeNow === 0
+                ? isRecurringRide
+                  ? 'an diesem Tag ausgebucht'
+                  : 'ausgebucht'
+                : `noch ${freeNow} von ${vonPlaetzen(ride.seats_total)} frei`}
           </span>
           {ride.driver?.first_name && (
             <Badge>Fahrer:in: {ride.driver.first_name}</Badge>
@@ -173,8 +206,9 @@ export default function RideDetailPage() {
       ) : booked ? (
         <section className="flex flex-col gap-3 rounded-md border border-green-300 bg-green-50 p-4">
           <p className="text-sm font-medium text-green-900">
-            Platz gebucht! Sie und die Fahrer:in erhalten eine Bestätigung per
-            E-Mail. Die Kontaktdaten finden Sie auch unter „Meine Fahrten“.
+            {seatsWanted === 1 ? 'Platz' : `${seatsWanted} Plätze`} gebucht! Sie und
+            die Fahrer:in erhalten eine Bestätigung per E-Mail. Die Kontaktdaten
+            finden Sie auch unter „Meine Fahrten“.
           </p>
           <Link
             href="/"
@@ -206,6 +240,40 @@ export default function RideDetailPage() {
             </label>
           )}
 
+          {freeNow === 0 ? (
+            <p className="rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-600">
+              {isRecurringRide
+                ? 'An diesem Tag ist die Fahrt ausgebucht. Bitte wählen Sie einen anderen Tag.'
+                : 'Diese Fahrt ist ausgebucht.'}
+            </p>
+          ) : (
+            <label className="flex flex-col gap-1">
+              <span className="text-sm font-medium text-neutral-800">
+                Wie viele Plätze?
+              </span>
+              <select
+                value={seatsWanted}
+                onChange={(e) => setSeats(Number(e.target.value))}
+                className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-base focus:border-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900"
+              >
+                {Array.from(
+                  { length: freeNow ?? ride.seats_total },
+                  (_, i) => i + 1
+                ).map((n) => (
+                  <option key={n} value={n}>
+                    {plaetze(n)}
+                  </option>
+                ))}
+              </select>
+              {freeNow !== null && (
+                <span className="text-xs text-neutral-500">
+                  {isRecurringRide ? 'An diesem Tag ' : ''}noch {freeNow} von{' '}
+                  {vonPlaetzen(ride.seats_total)} frei.
+                </span>
+              )}
+            </label>
+          )}
+
           {bookingError && (
             <div
               role="alert"
@@ -218,10 +286,14 @@ export default function RideDetailPage() {
           <button
             type="button"
             onClick={book}
-            disabled={submitting}
+            disabled={submitting || freeNow === 0}
             className="rounded-md bg-neutral-900 px-4 py-3 text-base font-medium text-white disabled:cursor-not-allowed disabled:bg-neutral-400"
           >
-            {submitting ? 'Bitte warten…' : 'Platz buchen'}
+            {submitting
+              ? 'Bitte warten…'
+              : seatsWanted === 1
+                ? 'Platz buchen'
+                : `${seatsWanted} Plätze buchen`}
           </button>
         </section>
       )}
@@ -262,9 +334,10 @@ function bookingErrorMessage(e: unknown): string {
     case 'outside_schedule':
       return 'An diesem Tag wird die Fahrt nicht angeboten. Bitte wählen Sie einen Tag innerhalb des Fahrtzeitraums.';
     case 'already_booked':
-      return 'Sie haben auf dieser Fahrt bereits einen Platz.';
+      return 'Sie haben diese Fahrt (an diesem Tag) bereits gebucht. Für mehr Plätze stornieren Sie die Buchung unter „Meine Fahrten“ und buchen mit der gewünschten Anzahl neu.';
+    case 'invalid_seats':
     case 'no_seats':
-      return 'Auf dieser Fahrt sind keine Plätze mehr frei.';
+      return 'So viele Plätze sind nicht mehr frei. Bitte laden Sie die Seite neu und wählen Sie weniger Plätze.';
     case 'ride_not_active':
       return 'Diese Fahrt ist nicht mehr buchbar.';
     case 'own_ride':

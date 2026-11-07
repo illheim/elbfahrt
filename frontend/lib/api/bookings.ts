@@ -15,6 +15,7 @@ import type {
 export interface CreateBookingInput {
   ride: string; // ride documentId
   instance_date?: string | null; // YYYY-MM-DD, required for recurring rides
+  seats?: number; // 1…free seats; default 1 (beta Lfd 14)
 }
 
 export async function createBooking(input: CreateBookingInput): Promise<Booking> {
@@ -58,6 +59,7 @@ export interface MyPassengerBooking {
   documentId: string;
   status: BookingStatus;
   instance_date: string | null;
+  seats: number | null;
   ride: MyBookingRide | null;
 }
 
@@ -66,6 +68,7 @@ export interface MyDriverBooking {
   documentId: string;
   status: BookingStatus;
   instance_date: string | null;
+  seats: number | null;
   ride: MyBookingRide | null;
   passenger: Contact | null;
 }
@@ -85,6 +88,7 @@ export interface MyRideRequest {
   origin_radius_m: number | null;
   destination_radius_m: number | null;
   time_window_min: number | null;
+  seats_needed: number;
   notify_on_match: boolean;
 }
 

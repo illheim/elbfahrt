@@ -30,6 +30,7 @@
       "default": "confirmed",
       "required": true
     },
-    "instance_date": { "type": "date" }
+    "instance_date": { "type": "date" },
+    "seats": { "type": "integer", "min": 1, "max": 8, "default": 1 }
   }
 }

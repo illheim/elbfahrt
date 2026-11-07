@@ -50,7 +50,7 @@
     "notes": { "type": "text" },
     "status": {
       "type": "enumeration",
-      "enum": ["active", "fulfilled", "cancelled"],
+      "enum": ["active", "fulfilled", "cancelled", "expired"],
       "default": "active",
       "required": true
     }

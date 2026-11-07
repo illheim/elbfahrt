@@ -217,10 +217,61 @@ describe('M4 — scoreRideForGesuch (best match)', () => {
   it('full match scores tier=full, penalty 0', () => {
     expect(scoreRideForGesuch(ride(), gesuch())).toEqual({ tier: 'full', penalty: 0 });
   });
-  it('same-day spatial near-miss → partial', () => {
-    const s = scoreRideForGesuch(ride(), gesuch({ origin: FAR }));
+  it('same-day spatial near-miss (≤ 1 km past the radius) → partial', () => {
+    // ~1.5 km north of the ride origin, radius 1 km → ~0.5 km over
+    const s = scoreRideForGesuch(ride(), gesuch({ origin: { lat: 53.4035, lng: 10.35 } }));
     expect(s?.tier).toBe('partial');
     expect(s!.penalty).toBeGreaterThan(0);
+  });
+  it('more than 1 km past the radius is not "fast passend" (Lfd 15)', () => {
+    // FAR is ~5.5 km off → 4.5 km past the radius
+    expect(scoreRideForGesuch(ride(), gesuch({ origin: FAR }))).toBeNull();
+  });
+  it('time limit: ≤ 90 min past the window passes, beyond it does not', () => {
+    // window 30 (Gesuch default) + 0 → 120 min off = 90 over (ok), 125 = 95 over
+    expect(
+      scoreRideForGesuch(ride(), gesuch({ departure_at: '2026-09-01T08:00:00Z' }))?.tier
+    ).toBe('partial');
+    expect(
+      scoreRideForGesuch(ride(), gesuch({ departure_at: '2026-09-01T08:05:00Z' }))
+    ).toBeNull();
+  });
+  it('a small distance miss cannot carry a big time miss, or vice versa', () => {
+    // on the spot but 3 h off → dropped, even though space is perfect
+    expect(
+      scoreRideForGesuch(ride(), gesuch({ departure_at: '2026-09-01T09:00:00Z' }))
+    ).toBeNull();
+  });
+  it('Lfd 15 tester verdicts on the real (rounded) rows', () => {
+    // Gesuch 14: Drennhausen → REWE Winsen, 07.10. 08:30, exact (0 m, ± 0 min)
+    const g14 = gesuch({
+      departure_at: '2026-10-07T06:30:00Z',
+      origin: { lat: 53.42, lng: 10.27 },
+      destination: { lat: 53.36, lng: 10.23 },
+      origin_radius_m: 0,
+      destination_radius_m: 0,
+      time_window_min: 0,
+      route_duration_s: 675,
+    });
+    // Ride 18: Drennhäuser Str. → Gymnasium, 07:25 — "hinreichend genau"
+    const r18 = ride({
+      departure_at: '2026-10-07T05:25:00Z',
+      origin: { lat: 53.42, lng: 10.27 },
+      destination: { lat: 53.36, lng: 10.22 },
+      origin_radius_m: 0,
+      destination_radius_m: 0,
+      time_window_min: 0,
+      route_duration_s: 631,
+    });
+    expect(scoreRideForGesuch(r18, g14)?.tier).toBe('partial');
+    // A Hunden → Winsen Bahnhof ride ~5 km from the Gesuch start — "viel zu ungenau"
+    const hunden = ride({
+      departure_at: '2026-10-07T06:10:00Z',
+      origin: { lat: 53.375, lng: 10.295 },
+      destination: { lat: 53.355, lng: 10.21 },
+      route_duration_s: 900,
+    });
+    expect(scoreRideForGesuch(hunden, g14)).toBeNull();
   });
   it('same-day time near-miss → partial', () => {
     // 40 min off, window 30 → 10 min over → penalty ~1000

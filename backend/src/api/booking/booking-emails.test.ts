@@ -62,3 +62,12 @@ describe('buildBookingEmail', () => {
     expect(m.html).toContain('&lt;script&gt;');
   });
 });
+
+describe('seat count in booking mails (Lfd 14)', () => {
+  it('names the number of seats when more than one', () => {
+    expect(buildBookingEmail({ ...base, kind: 'new_booking', seats: 2 }).text).toContain('Plätze: 2');
+  });
+  it('stays quiet for a single seat', () => {
+    expect(buildBookingEmail({ ...base, seats: 1 }).text).not.toContain('Plätze:');
+  });
+});

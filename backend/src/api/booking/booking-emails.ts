@@ -42,6 +42,7 @@ export interface BookingEmailInput {
   other: EmailParty | null; // the other side of the booking
   ride: EmailRide;
   instanceDate: string | null; // YYYY-MM-DD for recurring rides
+  seats?: number | null; // seats this booking holds (default 1)
   frontendUrl: string;
 }
 
@@ -137,6 +138,8 @@ export function buildBookingEmail(i: BookingEmailInput): BuiltEmail {
   const hello = i.recipient.first_name ? `Hallo ${i.recipient.first_name},` : 'Hallo,';
   const route = `${i.ride.origin_address} → ${i.ride.destination_address}`;
   const when = fmtRideWhen(i.ride.departure_at, i.instanceDate);
+  const seats = i.seats ?? 1;
+  const seatLine = seats > 1 ? `Plätze: ${seats}` : null;
   const contact =
     p.contactLabel && i.other
       ? `${p.contactLabel}: ${fullName(i.other)}${i.other.mobile ? ` · ${i.other.mobile}` : ''}`
@@ -145,6 +148,7 @@ export function buildBookingEmail(i: BookingEmailInput): BuiltEmail {
 
   const text =
     `${hello}\n\n${p.intro}\n\n${route}\nAbfahrt: ${when}\n` +
+    (seatLine ? `${seatLine}\n` : '') +
     (contact ? `${contact}\n` : '') +
     `\n${p.outro}\n\nIhre Fahrten im Überblick:\n${link}\n\n${footer}`;
 
@@ -152,6 +156,7 @@ export function buildBookingEmail(i: BookingEmailInput): BuiltEmail {
     `<p>${esc(hello)}</p>` +
     `<p>${esc(p.intro)}</p>` +
     `<p><strong>${esc(route)}</strong><br>Abfahrt: ${esc(when)}` +
+    (seatLine ? `<br>${esc(seatLine)}` : '') +
     (contact ? `<br>${esc(contact)}` : '') +
     `</p>` +
     `<p>${esc(p.outro)}</p>` +

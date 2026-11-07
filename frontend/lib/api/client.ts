@@ -120,3 +120,21 @@ function safeJsonParse(text: string): unknown {
     return undefined;
   }
 }
+
+/**
+ * GET every page of a Strapi list endpoint. The API caps a page at 100 rows
+ * (config/api.ts maxLimit), so a single request would silently drop the rest
+ * once the board grows (beta Lfd 7). `query` must not contain pagination.
+ */
+export async function apiAll<T>(path: string, query: string): Promise<T[]> {
+  const out: T[] = [];
+  for (let page = 1; ; page++) {
+    const res = await api<{
+      data: T[] | null;
+      meta?: { pagination?: { page: number; pageCount: number } };
+    }>(`${path}?${query}&pagination[page]=${page}&pagination[pageSize]=100`);
+    out.push(...(res.data ?? []));
+    const pc = res.meta?.pagination?.pageCount ?? 1;
+    if (page >= pc || page >= 50) return out; // 50 pages = 5,000 rows, a hard stop
+  }
+}

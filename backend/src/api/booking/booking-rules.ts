@@ -14,6 +14,7 @@ export type BookingDenialReason =
   | 'in_the_past'
   | 'outside_schedule'
   | 'already_booked'
+  | 'invalid_seats'
   | 'no_seats';
 
 export interface BookingRuleInput {
@@ -37,8 +38,10 @@ export interface BookingRuleInput {
   recurrenceWeekdays?: number[] | null;
   /** Current time in ms (injected so the rule stays pure/testable). */
   nowMs: number;
-  /** Confirmed bookings already on this ride for this instanceDate. */
+  /** Seats already taken by confirmed bookings on this ride for this instanceDate. */
   seatsTaken: number;
+  /** Seats this booking asks for (beta Lfd 14: "echte Mehrfachbuchung"). */
+  seatsRequested: number;
   /** Does this passenger already hold a confirmed seat for this instanceDate? */
   passengerAlreadyBooked: boolean;
 }
@@ -133,9 +136,37 @@ export function evaluateBooking(input: BookingRuleInput): BookingDenialReason | 
   if (isOutsideSchedule(input)) return 'outside_schedule';
 
   if (input.passengerAlreadyBooked) return 'already_booked';
-  if (input.seatsTaken >= input.seatsTotal) return 'no_seats';
+  if (
+    !Number.isInteger(input.seatsRequested) ||
+    input.seatsRequested < 1 ||
+    input.seatsRequested > input.seatsTotal
+  ) {
+    return 'invalid_seats';
+  }
+  if (input.seatsTaken + input.seatsRequested > input.seatsTotal) return 'no_seats';
 
   return null;
+}
+
+/** Seats held by a set of bookings. Legacy rows without a count hold one. */
+export function sumSeats(bookings: { seats?: number | null }[]): number {
+  return bookings.reduce((n, b) => n + (b.seats ?? 1), 0);
+}
+
+/**
+ * Seats taken per day for a ride's upcoming confirmed bookings — the shape the
+ * ride page needs to show "noch 2 von 3 Plätzen" for the chosen date. One-off
+ * rides use the key "once". Counts only, never who booked.
+ */
+export function seatsTakenByDate(
+  bookings: { seats?: number | null; instance_date?: string | null }[]
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const b of bookings) {
+    const key = b.instance_date ? b.instance_date.slice(0, 10) : 'once';
+    out[key] = (out[key] ?? 0) + (b.seats ?? 1);
+  }
+  return out;
 }
 
 /**

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   evaluateBooking,
+  sumSeats,
+  seatsTakenByDate,
   isBookingOwner,
   isContactVisible,
   buildBookingScope,
@@ -24,6 +26,7 @@ function base(overrides: Partial<BookingRuleInput> = {}): BookingRuleInput {
     recurrenceWeekdays: null,
     nowMs: NOW_MS,
     seatsTaken: 0,
+    seatsRequested: 1,
     passengerAlreadyBooked: false,
     ...overrides,
   };
@@ -303,5 +306,33 @@ describe('mergeFilters', () => {
     const scope = buildBookingScope(5);
     expect(mergeFilters(undefined, scope)).toBe(scope);
     expect(mergeFilters(null, scope)).toBe(scope);
+  });
+});
+
+describe('several seats per booking (beta Lfd 14)', () => {
+  it('books 2 of 3 free seats in one booking', () => {
+    expect(evaluateBooking(base({ seatsRequested: 2 }))).toBeNull();
+  });
+  it('counts seats, not bookings: 1 taken + 2 asked of 3 fits, 2 + 2 does not', () => {
+    expect(evaluateBooking(base({ seatsTaken: 1, seatsRequested: 2 }))).toBeNull();
+    expect(evaluateBooking(base({ seatsTaken: 2, seatsRequested: 2 }))).toBe('no_seats');
+  });
+  it('rejects a seat count that is not 1…seats_total', () => {
+    for (const n of [0, -1, 1.5, 4, NaN]) {
+      expect(evaluateBooking(base({ seatsRequested: n }))).toBe('invalid_seats');
+    }
+  });
+  it('sums seats, treating legacy rows without a count as 1', () => {
+    expect(sumSeats([{ seats: 2 }, { seats: null }, {}])).toBe(4);
+  });
+  it('groups taken seats per day, one-off rides under "once"', () => {
+    expect(
+      seatsTakenByDate([
+        { seats: 2, instance_date: '2026-11-01' },
+        { seats: 1, instance_date: '2026-11-01' },
+        { instance_date: '2026-11-02' },
+        { seats: 2, instance_date: null },
+      ])
+    ).toEqual({ '2026-11-01': 3, '2026-11-02': 1, once: 2 });
   });
 });

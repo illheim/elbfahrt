@@ -57,6 +57,7 @@ export async function notifyBooking(
     other,
     ride,
     instanceDate: booking.instance_date ?? null,
+    seats: booking.seats ?? 1,
     frontendUrl: process.env.FRONTEND_URL ?? 'https://elb-fahrt.de',
   });
   await strapi.plugin('email').service('email').send({ to: recipient.email, ...mail });

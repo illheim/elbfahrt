@@ -18,6 +18,7 @@ import {
   type GeoPoint,
 } from './matching';
 import { SAFE_USER_FIELDS } from '../../utils/safe-user';
+import { sumSeats } from '../booking/booking-rules';
 
 export interface RankedRide {
   ride: any; // raw entity; the caller (me controller) projects PII-safe fields
@@ -123,11 +124,14 @@ async function sendMatchEmail(
 
 const FRONTEND_URL = () => process.env.FRONTEND_URL ?? 'https://elb-fahrt.de';
 
-/** Confirmed-booking count for a ride (one-off capacity). */
+/** Seats held by confirmed bookings on a ride (one-off capacity). */
 async function seatsConfirmed(strapi: any, rideId: number): Promise<number> {
-  return strapi.db.query('api::booking.booking').count({
-    where: { ride: rideId, status: 'confirmed' },
-  });
+  return sumSeats(
+    await strapi.db.query('api::booking.booking').findMany({
+      where: { ride: rideId, status: 'confirmed' },
+      select: ['seats'],
+    })
+  );
 }
 
 /**

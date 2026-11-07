@@ -24,6 +24,8 @@ import { errors } from '@strapi/utils';
 import { SAFE_USER_FIELDS } from '../../../utils/safe-user';
 import { cappedRecurrenceUntil } from '../../../utils/recurrence';
 import { notifyBookingLater } from '../../booking/booking-notify';
+import { upcomingFilter, berlinToday } from '../../../utils/expiry';
+import { sumSeats, seatsTakenByDate } from '../../booking/booking-rules';
 
 const { ForbiddenError, NotFoundError, UnauthorizedError } = errors;
 
@@ -74,30 +76,58 @@ export default factories.createCoreController('api::ride.ride', ({ strapi }) => 
     }
 
     // 2) Fully-booked one-off rides. Recurring rides book per date, so they're
-    //    never globally "full" — only one-off rides can sell out.
+    //    never globally "full" — only one-off rides can sell out. Seats, not
+    //    bookings, are counted (one booking may hold several seats).
     const oneOff = await strapi.db.query('api::ride.ride').findMany({
       where: { status: 'active', recurrence: 'none' },
       select: ['id', 'documentId', 'seats_total'],
     });
+    const freeByDoc = new Map<string, number>();
     for (const ride of oneOff) {
-      const taken = await strapi.db
-        .query('api::booking.booking')
-        .count({ where: { ride: ride.id, status: 'confirmed' } });
+      const taken = sumSeats(
+        await strapi.db
+          .query('api::booking.booking')
+          .findMany({ where: { ride: ride.id, status: 'confirmed' }, select: ['seats'] })
+      );
       if (taken >= ride.seats_total) excludeDocIds.push(ride.documentId);
+      else freeByDoc.set(ride.documentId, ride.seats_total - taken);
     }
 
-    if (excludeDocIds.length > 0) {
-      const notExcluded = { documentId: { $notIn: excludeDocIds } };
-      ctx.query.filters = ctx.query.filters
-        ? { $and: [ctx.query.filters, notExcluded] }
-        : notExcluded;
+    // 3) Rides that are already over (Lfd 7) — never list them, even before
+    //    the nightly job has flipped their status.
+    const scope: object[] = [upcomingFilter(new Date())];
+    if (excludeDocIds.length > 0) scope.push({ documentId: { $notIn: excludeDocIds } });
+    ctx.query.filters = { $and: ctx.query.filters ? [ctx.query.filters, ...scope] : scope };
+    const response: any = await super.find(ctx);
+
+    // Free seats on one-off rides, so the overview shows "noch 2 Plätze" rather
+    // than the total (beta Lfd 14). Recurring rides vary per day → ride page.
+    for (const r of response?.data ?? []) {
+      if (freeByDoc.has(r.documentId)) r.seats_free = freeByDoc.get(r.documentId);
     }
-    return super.find(ctx);
+    return response;
   },
 
   async findOne(ctx) {
     ctx.query = { ...ctx.query, populate: READ_POPULATE };
-    return super.findOne(ctx);
+    const response: any = await super.findOne(ctx);
+    const ride = response?.data;
+    if (!ride) return response;
+
+    // Seats taken per day for upcoming confirmed bookings (counts only — never
+    // who booked), so the ride page can show "noch X von Y Plätzen" for the
+    // chosen date and cap the seat picker (beta Lfd 12/14).
+    const today = berlinToday(new Date());
+    const bookings = await strapi.db.query('api::booking.booking').findMany({
+      where: {
+        ride: ride.id,
+        status: 'confirmed',
+        $or: [{ instance_date: null }, { instance_date: { $gte: today } }],
+      },
+      select: ['seats', 'instance_date'],
+    });
+    ride.seats_taken = seatsTakenByDate(bookings);
+    return response;
   },
 
   async create(ctx) {

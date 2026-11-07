@@ -457,6 +457,15 @@ export interface ApiBookingBooking extends Struct.CollectionTypeSchema {
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
     instance_date: Schema.Attribute.Date;
+    seats: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 8;
+          min: 1;
+        },
+        number
+      > &
+      Schema.Attribute.DefaultTo<1>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
       'oneToMany',
@@ -629,7 +638,7 @@ export interface ApiRideRequestRideRequest extends Struct.CollectionTypeSchema {
         number
       > &
       Schema.Attribute.DefaultTo<1>;
-    status: Schema.Attribute.Enumeration<['active', 'fulfilled', 'cancelled']> &
+    status: Schema.Attribute.Enumeration<['active', 'fulfilled', 'cancelled', 'expired']> &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'active'>;
     time_window_min: Schema.Attribute.Integer &

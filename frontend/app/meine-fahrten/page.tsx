@@ -204,6 +204,7 @@ export default function MyTripsPage() {
                       ride={b.ride}
                       status={b.status}
                       instanceDate={b.instance_date}
+                      seats={b.seats ?? 1}
                       contactLabel="Fahrer:in"
                       contact={b.ride?.driver ?? null}
                       onCancel={() => onCancelBooking(b.documentId)}
@@ -276,6 +277,7 @@ function TripCard({
   ride,
   status,
   instanceDate,
+  seats,
   contactLabel,
   contact,
   onCancel,
@@ -283,6 +285,7 @@ function TripCard({
   ride: MyBookingRide | null;
   status: BookingStatus;
   instanceDate: string | null;
+  seats: number;
   contactLabel: string;
   contact: Contact | null;
   onCancel?: () => void;
@@ -313,6 +316,9 @@ function TripCard({
             <span>{ride.origin_address}</span>
             <span className="text-neutral-400">↓</span>
             <span>{ride.destination_address}</span>
+          </div>
+          <div className="text-sm text-neutral-600">
+            {seats === 1 ? '1 Platz' : `${seats} Plätze`} gebucht
           </div>
           {name && (
             <div className="text-sm text-neutral-600">
@@ -413,7 +419,7 @@ function RequestCard({
             ) : (
               <>
                 {full.map((m) => (
-                  <MatchRow key={m.documentId} match={m} />
+                  <MatchRow key={m.documentId} match={m} seats={request.seats_needed} />
                 ))}
                 {partial.length > 0 && (
                   <>
@@ -421,7 +427,7 @@ function RequestCard({
                       Fast passend
                     </span>
                     {partial.map((m) => (
-                      <MatchRow key={m.documentId} match={m} />
+                      <MatchRow key={m.documentId} match={m} seats={request.seats_needed} />
                     ))}
                   </>
                 )}
@@ -468,6 +474,12 @@ function OfferedRideCard({
 }) {
   const [open, setOpen] = useState(false);
   const when = scheduleLabel(ride);
+  // Recurring rides: seats are per day, so a seat total across days would read
+  // as overbooked — count bookings there and list them by date.
+  const recurringRide = ride.recurrence !== 'none';
+  const sorted = [...bookings].sort((a, b) =>
+    (a.instance_date ?? '').localeCompare(b.instance_date ?? '')
+  );
 
   return (
     <div className="overflow-hidden rounded-md border border-neutral-200 bg-neutral-50">
@@ -479,9 +491,11 @@ function OfferedRideCard({
         onToggle={() => setOpen((v) => !v)}
         badge={
           <MutedBadge>
-            {bookings.length > 0
-              ? `${bookings.length} ${bookings.length === 1 ? 'Buchung' : 'Buchungen'}`
-              : 'angeboten'}
+            {bookings.length === 0
+              ? 'angeboten'
+              : recurringRide
+                ? `${bookings.length} ${bookings.length === 1 ? 'Buchung' : 'Buchungen'}`
+                : seatsLabel(bookings)}
           </MutedBadge>
         }
       />
@@ -499,7 +513,7 @@ function OfferedRideCard({
               <span className="text-xs font-medium uppercase tracking-wide text-neutral-400">
                 Mitfahrer:innen
               </span>
-              {bookings.map((b) => {
+              {sorted.map((b) => {
                 const name = b.passenger
                   ? [b.passenger.first_name, b.passenger.last_name]
                       .filter(Boolean)
@@ -508,6 +522,9 @@ function OfferedRideCard({
                 return (
                   <span key={b.documentId} className="text-sm text-neutral-700">
                     {name}
+                    {(b.seats ?? 1) > 1 && (
+                      <span className="text-neutral-500"> · {b.seats} Plätze</span>
+                    )}
                     {b.instance_date && (
                       <span className="text-neutral-400">
                         {' '}
@@ -539,17 +556,19 @@ function OfferedRideCard({
 }
 
 /** One matching ride under a Gesuch — links to the ride's detail/booking page. */
-function MatchRow({ match }: { match: GesuchMatch }) {
+function MatchRow({ match, seats }: { match: GesuchMatch; seats?: number }) {
   // Show the day the ride actually fits this Gesuch (Lfd 15) — for a recurring
   // ride that's the next common date, not when the series started.
   const recurring = match.recurrence !== 'none';
   const when = match.match_date
     ? `${fmtYmdAt(match.match_date, match.departure_at)}${recurring ? ' · regelmäßig' : ''}`
     : scheduleLabel(match);
-  const href =
-    recurring && match.match_date
-      ? `/rides/${match.documentId}?date=${match.match_date}`
-      : `/rides/${match.documentId}`;
+  // Pre-select the day and the Gesuch's seat count on the ride page.
+  const params = new URLSearchParams();
+  if (recurring && match.match_date) params.set('date', match.match_date);
+  if (seats && seats > 1) params.set('seats', String(seats));
+  const qs = params.toString();
+  const href = `/rides/${match.documentId}${qs ? `?${qs}` : ''}`;
   return (
     <Link
       href={href}
@@ -592,6 +611,12 @@ function Chip({ children }: { children: React.ReactNode }) {
       {children}
     </span>
   );
+}
+
+/** "3 Plätze gebucht" — seats across a one-off ride's bookings (one booking may hold several). */
+function seatsLabel(bookings: MyDriverBooking[]): string {
+  const n = bookings.reduce((sum, b) => sum + (b.seats ?? 1), 0);
+  return `${n} ${n === 1 ? 'Platz' : 'Plätze'} gebucht`;
 }
 
 /** Small muted pill for the greyed cards ("Gesuch" / "angeboten"). */

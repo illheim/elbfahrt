@@ -8,8 +8,9 @@
  *   - caller must be signed in; `passenger` is forced to the caller.
  *   - the ride must exist and be `status = active`.
  *   - you can't book your own ride.
- *   - seats: confirmed bookings for the ride (per instance_date) must be
- *     below `seats_total`.
+ *   - seats: a booking holds 1…seats_total seats (`seats`, beta Lfd 14); the
+ *     seats of all confirmed bookings for the ride (per instance_date) plus
+ *     the new ones must not exceed `seats_total`.
  *   - no double-booking: one confirmed seat per passenger per instance_date.
  *   - recurring rides require an `instance_date` (PLAN.md Q5 — a booking is
  *     for one specific date, not the whole series).
@@ -37,6 +38,7 @@ import { notifyBookingLater } from '../booking-notify';
 import {
   buildBookingScope,
   evaluateBooking,
+  sumSeats,
   isBookingOwner,
   mergeFilters,
   type BookingDenialReason,
@@ -61,7 +63,8 @@ function denialError(reason: BookingDenialReason) {
     in_the_past: 'This ride date is in the past.',
     outside_schedule: 'This date is outside the ride’s schedule.',
     already_booked: 'You already have a seat on this ride.',
-    no_seats: 'No seats left on this ride.',
+    invalid_seats: 'seats must be a whole number between 1 and the seats offered.',
+    no_seats: 'Not enough seats left on this ride.',
   };
   return new ValidationError(messages[reason], { reason });
 }
@@ -168,9 +171,12 @@ export default factories.createCoreController('api::booking.booking', ({ strapi 
       (await strapi.db.query('api::booking.booking').count({
         where: { ...seatFilter, passenger: user.id },
       })) > 0;
-    const seatsTaken = await strapi.db
-      .query('api::booking.booking')
-      .count({ where: seatFilter });
+    const seatsTaken = sumSeats(
+      await strapi.db
+        .query('api::booking.booking')
+        .findMany({ where: seatFilter, select: ['seats'] })
+    );
+    const seatsRequested = data.seats == null ? 1 : Number(data.seats);
 
     const denial = evaluateBooking({
       rideStatus: ride.status,
@@ -184,6 +190,7 @@ export default factories.createCoreController('api::booking.booking', ({ strapi 
       recurrenceWeekdays: ride.recurrence_weekdays ?? null,
       nowMs: Date.now(),
       seatsTaken,
+      seatsRequested,
       passengerAlreadyBooked,
     });
     if (denial) throw denialError(denial);
@@ -197,6 +204,7 @@ export default factories.createCoreController('api::booking.booking', ({ strapi 
     const entity = await strapi.service('api::booking.booking').create({
       data: {
         ...sanitized,
+        seats: seatsRequested,
         passenger: user.id,
         booked_at: new Date().toISOString(),
         status: 'confirmed',
