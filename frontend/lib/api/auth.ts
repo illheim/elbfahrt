@@ -8,6 +8,8 @@
  *                                       user clicks the link; the frontend just
  *                                       lands on a confirmation result page
  *   POST /api/auth/send-email-confirmation — resend the confirmation email
+ *   POST /api/auth/forgot-password    — mail a reset link (always answers ok)
+ *   POST /api/auth/reset-password     — set a new password with the link's code
  *   GET  /api/users/me                — current user (requires JWT)
  *   PUT  /api/users/:id               — update profile (requires JWT)
  */
@@ -112,4 +114,29 @@ export async function updateProfile(input: UpdateProfileInput): Promise<User> {
 /** Permanently delete the caller's own account and all their content. */
 export async function deleteAccount(): Promise<void> {
   await api('/api/me/account', { method: 'DELETE' });
+}
+
+/**
+ * Ask Strapi to mail a password-reset link. Strapi answers "ok" whether or not
+ * the address exists, so the page must not reveal which accounts exist.
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await api('/api/auth/forgot-password', {
+    method: 'POST',
+    body: { email: email.trim().toLowerCase() },
+  });
+}
+
+/** Set a new password using the `code` from the reset link. */
+export async function resetPassword(
+  code: string,
+  password: string,
+  passwordConfirmation: string
+): Promise<void> {
+  // Strapi also returns a JWT here; we don't sign the user in silently —
+  // they sign in with the new password, which confirms it works.
+  await api('/api/auth/reset-password', {
+    method: 'POST',
+    body: { code, password, passwordConfirmation },
+  });
 }

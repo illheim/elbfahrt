@@ -1,6 +1,7 @@
 // import type { Core } from '@strapi/strapi';
 import { seedDev } from './seed';
 import { retirePastTrips } from './utils/cleanup';
+import { installPlainTextMail } from './utils/mail-text';
 
 export default {
   /**
@@ -15,6 +16,10 @@ export default {
    * We use it to seed dev data when SEED=true and we're not in production.
    */
   async bootstrap({ strapi }: { strapi: any }) {
+    // Real plain-text part for every mail, incl. Strapi's own confirmation
+    // and password-reset mails (their text part was raw HTML → spam folder).
+    installPlainTextMail(strapi);
+
     // Retire trips that ended while the server was down (the nightly job
     // covers the rest). Fire-and-forget so startup isn't held up.
     void retirePastTrips(strapi).catch((err: unknown) =>

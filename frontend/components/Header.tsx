@@ -43,7 +43,11 @@ export function Header() {
   const { isAuthenticated, isLoading } = useAuth();
   const pathname = usePathname();
   // On the auth pages themselves, an "Anmelden" link is redundant/confusing.
-  const onAuthPage = pathname === '/sign-in' || pathname === '/sign-up';
+  const onAuthPage =
+    pathname === '/sign-in' ||
+    pathname === '/sign-up' ||
+    pathname === '/passwort-vergessen' ||
+    pathname === '/passwort-zuruecksetzen';
 
   return (
     <header className="border-b border-neutral-200 bg-white">

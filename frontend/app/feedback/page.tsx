@@ -12,6 +12,7 @@ import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useRequireAuth } from '@/lib/auth/useRequireAuth';
+import { ApiError } from '@/lib/api/client';
 import {
   FEEDBACK_AREAS,
   FEEDBACK_MAX_CHARS,
@@ -75,8 +76,8 @@ function FeedbackForm() {
         browser: navigator.userAgent,
       });
       setSent(true);
-    } catch {
-      setError('Senden hat nicht geklappt. Bitte versuchen Sie es erneut.');
+    } catch (err) {
+      setError(sendErrorMessage(err));
     } finally {
       setSending(false);
     }
@@ -231,3 +232,21 @@ function FeedbackForm() {
     </main>
   );
 }
+
+/** Say what went wrong instead of one generic message for every failure. */
+function sendErrorMessage(err: unknown): string {
+  if (!(err instanceof ApiError)) {
+    return 'Keine Verbindung. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.';
+  }
+  switch (err.status) {
+    case 401:
+      return 'Ihre Anmeldung ist abgelaufen. Bitte melden Sie sich neu an und senden Sie das Feedback dann noch einmal.';
+    case 403:
+      return 'Feedback kann gerade nicht angenommen werden. Bitte versuchen Sie es später erneut.';
+    case 400:
+      return 'Bitte prüfen Sie Bereich und Kommentar (höchstens 500 Zeichen).';
+    default:
+      return `Senden hat nicht geklappt (Fehler ${err.status}). Bitte versuchen Sie es erneut.`;
+  }
+}
+

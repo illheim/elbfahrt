@@ -90,6 +90,12 @@ export default function SignInPage() {
             onChange={(e) => setPassword(e.target.value)}
             className={inputClass}
           />
+          <Link
+            href={`/passwort-vergessen${identifier ? `?email=${encodeURIComponent(identifier)}` : ''}`}
+            className="self-end text-sm text-accent-700 underline"
+          >
+            Passwort vergessen?
+          </Link>
         </label>
 
         {error && (

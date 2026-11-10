@@ -2,7 +2,7 @@
  * Beta feedback — the in-app Feedbackbogen. Pure rules, unit-tested.
  *
  * The area tree mirrors the Feedbackbogen's three levels ("1./2./3. Ebene"),
- * plus the screens added since (ride page, e-mails) and "Sonstiges". The
+ * plus e-mails and "Sonstiges". The
  * frontend has the same tree in lib/feedback.ts — keep both in step.
  */
 
@@ -11,7 +11,6 @@ export const FEEDBACK_AREAS: Record<string, Record<string, string[]>> = {
     Angebote: ['Liste', 'Karte', 'Filter'],
     Gesuche: ['Liste', 'Karte', 'Filter'],
   },
-  'Fahrt ansehen & buchen': {},
   'Meine Fahrten': {
     'Als Mitfahrer:in': ['Buchungen', 'Gesuche', 'Gesuch aufgeben'],
     'Als Fahrer:in': ['Angebote', 'Fahrt anbieten'],

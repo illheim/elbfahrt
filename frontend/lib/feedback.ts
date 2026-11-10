@@ -20,7 +20,6 @@ export const FEEDBACK_AREAS: Record<string, Record<string, string[]>> = {
     Angebote: ['Liste', 'Karte', 'Filter'],
     Gesuche: ['Liste', 'Karte', 'Filter'],
   },
-  'Fahrt ansehen & buchen': {},
   'Meine Fahrten': {
     'Als Mitfahrer:in': ['Buchungen', 'Gesuche', 'Gesuch aufgeben'],
     'Als Fahrer:in': ['Angebote', 'Fahrt anbieten'],
@@ -42,7 +41,8 @@ export function areaForPath(path: string): { area: string; section: string; deta
   if (path.startsWith('/requests/new')) {
     return { area: 'Meine Fahrten', section: 'Als Mitfahrer:in', detail: 'Gesuch aufgeben' };
   }
-  if (path.startsWith('/rides/')) return { ...none, area: 'Fahrt ansehen & buchen' };
+  // A ride's own page is part of the offers in the overview.
+  if (path.startsWith('/rides/')) return { area: 'Übersicht', section: 'Angebote', detail: '' };
   if (path.startsWith('/meine-fahrten')) return { ...none, area: 'Meine Fahrten' };
   if (path.startsWith('/mein-profil')) return { ...none, area: 'Profil' };
   if (/^\/(impressum|datenschutz|mitmachen)/.test(path)) {
