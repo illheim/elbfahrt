@@ -457,15 +457,6 @@ export interface ApiBookingBooking extends Struct.CollectionTypeSchema {
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
     instance_date: Schema.Attribute.Date;
-    seats: Schema.Attribute.Integer &
-      Schema.Attribute.SetMinMax<
-        {
-          max: 8;
-          min: 1;
-        },
-        number
-      > &
-      Schema.Attribute.DefaultTo<1>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
       'oneToMany',
@@ -478,6 +469,15 @@ export interface ApiBookingBooking extends Struct.CollectionTypeSchema {
     >;
     publishedAt: Schema.Attribute.DateTime;
     ride: Schema.Attribute.Relation<'manyToOne', 'api::ride.ride'>;
+    seats: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 8;
+          min: 1;
+        },
+        number
+      > &
+      Schema.Attribute.DefaultTo<1>;
     status: Schema.Attribute.Enumeration<
       ['confirmed', 'cancelled_by_passenger', 'cancelled_by_driver']
     > &
@@ -518,6 +518,69 @@ export interface ApiDriverSettingsDriverSettings
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
+  };
+}
+
+export interface ApiFeedbackFeedback extends Struct.CollectionTypeSchema {
+  collectionName: 'feedbacks';
+  info: {
+    description: 'Beta feedback from signed-in users (the in-app version of the Feedbackbogen). Written via POST /api/feedbacks only; read in the admin panel.';
+    displayName: 'Feedback';
+    pluralName: 'feedbacks';
+    singularName: 'feedback';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    area: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 100;
+      }>;
+    browser: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 300;
+      }>;
+    comment: Schema.Attribute.Text &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 500;
+      }>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    detail: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 100;
+      }>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::feedback.feedback'
+    > &
+      Schema.Attribute.Private;
+    page: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 200;
+      }>;
+    publishedAt: Schema.Attribute.DateTime;
+    section: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 100;
+      }>;
+    status: Schema.Attribute.Enumeration<
+      ['neu', 'in Arbeit', 'erledigt', 'verworfen']
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'neu'>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    user: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
   };
 }
 
@@ -638,7 +701,9 @@ export interface ApiRideRequestRideRequest extends Struct.CollectionTypeSchema {
         number
       > &
       Schema.Attribute.DefaultTo<1>;
-    status: Schema.Attribute.Enumeration<['active', 'fulfilled', 'cancelled', 'expired']> &
+    status: Schema.Attribute.Enumeration<
+      ['active', 'fulfilled', 'cancelled', 'expired']
+    > &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'active'>;
     time_window_min: Schema.Attribute.Integer &
@@ -1327,6 +1392,7 @@ declare module '@strapi/strapi' {
       'admin::user': AdminUser;
       'api::booking.booking': ApiBookingBooking;
       'api::driver-settings.driver-settings': ApiDriverSettingsDriverSettings;
+      'api::feedback.feedback': ApiFeedbackFeedback;
       'api::match-notification.match-notification': ApiMatchNotificationMatchNotification;
       'api::ride-request.ride-request': ApiRideRequestRideRequest;
       'api::ride.ride': ApiRideRide;

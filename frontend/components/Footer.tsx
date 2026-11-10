@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { LogoutLink } from './LogoutLink';
+import { FeedbackLink } from './FeedbackLink';
 
 /**
  * Global footer — logout (when signed in) + legal links, rendered from the root
@@ -10,6 +11,7 @@ export function Footer() {
     <footer className="border-t border-neutral-200 bg-white">
       <div className="mx-auto flex w-full max-w-md flex-col items-center gap-2 px-4 py-4 text-sm text-neutral-600">
         <LogoutLink />
+        <FeedbackLink className="font-medium text-accent-700 underline hover:no-underline" />
 
         <div className="flex items-center gap-2">
           <span className="text-neutral-500">© 2026 Gemeinde Drage</span>

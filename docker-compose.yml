@@ -115,6 +115,9 @@ services:
       - SMTP_FROM=${SMTP_FROM:-no-reply@elb-fahrt.de}
       # Error monitoring → Bugsink (backend project DSN). Inert until set.
       - SENTRY_DSN=${SENTRY_DSN_BACKEND:-}
+      # Beta feedback form: entries are mailed here (empty → saved in the
+      # admin only, no mail).
+      - FEEDBACK_EMAIL=${FEEDBACK_EMAIL:-}
     ports:
       - "127.0.0.1:1337:1337"
     networks: [app]

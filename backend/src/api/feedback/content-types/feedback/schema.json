@@ -1,0 +1,32 @@
+{
+  "kind": "collectionType",
+  "collectionName": "feedbacks",
+  "info": {
+    "singularName": "feedback",
+    "pluralName": "feedbacks",
+    "displayName": "Feedback",
+    "description": "Beta feedback from signed-in users (the in-app version of the Feedbackbogen). Written via POST /api/feedbacks only; read in the admin panel."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "user": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "area": { "type": "string", "required": true, "maxLength": 100 },
+    "section": { "type": "string", "maxLength": 100 },
+    "detail": { "type": "string", "maxLength": 100 },
+    "comment": { "type": "text", "required": true, "maxLength": 500 },
+    "page": { "type": "string", "maxLength": 200 },
+    "browser": { "type": "string", "maxLength": 300 },
+    "status": {
+      "type": "enumeration",
+      "enum": ["neu", "in Arbeit", "erledigt", "verworfen"],
+      "default": "neu",
+      "required": true
+    }
+  }
+}

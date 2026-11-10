@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BETA_FEEDBACK } from '@/lib/feedback';
 
 export const metadata = { title: 'Mitmachen — elb-fahrt.de' };
 
@@ -129,6 +130,20 @@ export default function MitmachenPage() {
           (iD-Editor); auf dem iPhone mit der App „Go Map!!“.
         </p>
       </section>
+
+      {BETA_FEEDBACK && (
+        <section className="flex flex-col gap-2 rounded-md border border-accent-200 bg-accent-50 p-4">
+          <h2 className="font-semibold text-neutral-900">Beta-Test: Sag uns deine Meinung</h2>
+          <p className="text-sm leading-relaxed text-neutral-800">
+            Die App ist noch in der Testphase. Ist dir etwas aufgefallen, das
+            nicht funktioniert oder unklar ist? Über das{' '}
+            <Link href="/feedback?from=/mitmachen" className="text-accent-700 underline">
+              Feedback-Formular
+            </Link>{' '}
+            erreicht dein Hinweis direkt das Team.
+          </p>
+        </section>
+      )}
 
       <p className="border-t border-neutral-200 pt-4 text-sm text-neutral-500">
         Danke fürs Mitmachen – jede Hausnummer macht die Mitfahrt ein Stück
