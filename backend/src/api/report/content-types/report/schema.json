@@ -1,0 +1,29 @@
+{
+  "kind": "collectionType",
+  "collectionName": "reports",
+  "info": {
+    "singularName": "report",
+    "pluralName": "reports",
+    "displayName": "Meldung",
+    "description": "A user's report of a ride, Gesuch or user (App Store guideline 1.2). Written via POST /api/reports only; reviewed in the admin panel."
+  },
+  "options": { "draftAndPublish": false },
+  "attributes": {
+    "reporter": { "type": "relation", "relation": "manyToOne", "target": "plugin::users-permissions.user" },
+    "reported_user": { "type": "relation", "relation": "manyToOne", "target": "plugin::users-permissions.user" },
+    "target_type": { "type": "enumeration", "enum": ["ride", "ride_request", "user"], "required": true },
+    "target_document_id": { "type": "string", "maxLength": 100 },
+    "reason": {
+      "type": "enumeration",
+      "enum": ["inappropriate", "harassment", "spam_fraud", "safety", "other"],
+      "required": true
+    },
+    "comment": { "type": "text", "maxLength": 500 },
+    "status": {
+      "type": "enumeration",
+      "enum": ["neu", "in Prüfung", "erledigt", "verworfen"],
+      "default": "neu",
+      "required": true
+    }
+  }
+}

@@ -28,6 +28,7 @@ import { isValidIdNumber, type IdType } from '../../../utils/modulo10';
 import { CONTACT_USER_FIELDS } from '../../../utils/safe-user';
 import { isContactVisible } from '../../booking/booking-rules';
 import { rankRidesForGesuch } from '../../ride/matching-service';
+import { blockedUserIds } from '../../../utils/blocks';
 
 const { ValidationError } = errors;
 
@@ -137,7 +138,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
     const asPassenger = await strapi.documents('api::booking.booking').findMany({
       filters: { passenger: { id: user.id }, status: 'confirmed' },
       populate: {
-        ride: { populate: { driver: { fields: [...CONTACT_USER_FIELDS] } } },
+        ride: { populate: { driver: { fields: ['id', ...CONTACT_USER_FIELDS] } } },
       },
       sort: ['booked_at:desc'],
     });
@@ -146,7 +147,7 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       filters: { ride: { driver: { id: user.id } }, status: 'confirmed' },
       populate: {
         ride: true,
-        passenger: { fields: [...CONTACT_USER_FIELDS] },
+        passenger: { fields: ['id', ...CONTACT_USER_FIELDS] },
       },
       sort: ['booked_at:desc'],
     });
@@ -229,6 +230,14 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       await strapi.db.query('api::ride.ride').delete({ where: { id: ride.id } });
     }
 
+    // Blocks in either direction.
+    const myBlocks = await strapi.db
+      .query('api::user-block.user-block')
+      .findMany({ where: { $or: [{ blocker: uid }, { blocked: uid }] }, select: ['id'] });
+    for (const b of myBlocks) {
+      await strapi.db.query('api::user-block.user-block').delete({ where: { id: b.id } });
+    }
+
     // Finally, the account.
     await strapi.db
       .query('plugin::users-permissions.user')
@@ -266,7 +275,10 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
       return ctx.notFound('Gesuch not found');
     }
 
-    const ranked = await rankRidesForGesuch(strapi, gesuch.id);
+    const blocked = await blockedUserIds(strapi, user.id);
+    const ranked = (await rankRidesForGesuch(strapi, gesuch.id)).filter(
+      (r) => !blocked.has(r.ride.driver?.id)
+    );
 
     return {
       data: ranked.map(({ ride, tier, penalty, matchDate }) => ({
@@ -289,5 +301,67 @@ export default ({ strapi }: { strapi: Core.Strapi }) => ({
         penalty,
       })),
     };
+  },
+
+  /**
+   * GET /me/blocks — the users the caller has blocked (first name only), so
+   * the profile page can offer "Blockierung aufheben". Blocks others placed on
+   * the caller are not listed.
+   */
+  async listBlocks(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized('Not authenticated');
+    const rows = await strapi.db.query('api::user-block.user-block').findMany({
+      where: { blocker: user.id },
+      populate: { blocked: { select: ['id', 'first_name'] } },
+      orderBy: { createdAt: 'desc' },
+    });
+    return {
+      data: rows
+        .filter((r: any) => r.blocked)
+        .map((r: any) => ({ user_id: r.blocked.id, first_name: r.blocked.first_name, since: r.createdAt })),
+    };
+  },
+
+  /** POST /me/blocks { user_id } — block someone. Idempotent. */
+  async blockUser(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized('Not authenticated');
+    const target = Number((ctx.request.body as any)?.user_id);
+    if (!Number.isInteger(target) || target <= 0) {
+      throw new ValidationError('user_id is required.', { reason: 'invalid_user' });
+    }
+    if (target === user.id) {
+      throw new ValidationError('You cannot block yourself.', { reason: 'self' });
+    }
+    const exists = await strapi.db
+      .query('plugin::users-permissions.user')
+      .findOne({ where: { id: target }, select: ['id'] });
+    if (!exists) return ctx.notFound('User not found');
+
+    const already = await strapi.db
+      .query('api::user-block.user-block')
+      .findOne({ where: { blocker: user.id, blocked: target } });
+    if (!already) {
+      await strapi.db
+        .query('api::user-block.user-block')
+        .create({ data: { blocker: user.id, blocked: target } });
+    }
+    ctx.status = 201;
+    return { data: { user_id: target, blocked: true } };
+  },
+
+  /** DELETE /me/blocks/:userId — lift a block the caller placed. */
+  async unblockUser(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized('Not authenticated');
+    const target = Number(ctx.params.userId);
+    const rows = await strapi.db
+      .query('api::user-block.user-block')
+      .findMany({ where: { blocker: user.id, blocked: target }, select: ['id'] });
+    for (const r of rows) {
+      await strapi.db.query('api::user-block.user-block').delete({ where: { id: r.id } });
+    }
+    return { data: { user_id: target, blocked: false } };
   },
 });

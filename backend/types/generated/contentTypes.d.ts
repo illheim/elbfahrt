@@ -620,6 +620,63 @@ export interface ApiMatchNotificationMatchNotification
   };
 }
 
+export interface ApiReportReport extends Struct.CollectionTypeSchema {
+  collectionName: 'reports';
+  info: {
+    description: "A user's report of a ride, Gesuch or user (App Store guideline 1.2). Written via POST /api/reports only; reviewed in the admin panel.";
+    displayName: 'Meldung';
+    pluralName: 'reports';
+    singularName: 'report';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    comment: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 500;
+      }>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::report.report'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    reason: Schema.Attribute.Enumeration<
+      ['inappropriate', 'harassment', 'spam_fraud', 'safety', 'other']
+    > &
+      Schema.Attribute.Required;
+    reported_user: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    reporter: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    status: Schema.Attribute.Enumeration<
+      ['neu', 'in Pr\u00FCfung', 'erledigt', 'verworfen']
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'neu'>;
+    target_document_id: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 100;
+      }>;
+    target_type: Schema.Attribute.Enumeration<
+      ['ride', 'ride_request', 'user']
+    > &
+      Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiRideRequestRideRequest extends Struct.CollectionTypeSchema {
   collectionName: 'ride_requests';
   info: {
@@ -814,6 +871,42 @@ export interface ApiRideRide extends Struct.CollectionTypeSchema {
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
     waypoints: Schema.Attribute.Component<'geo.waypoint', true>;
+  };
+}
+
+export interface ApiUserBlockUserBlock extends Struct.CollectionTypeSchema {
+  collectionName: 'user_blocks';
+  info: {
+    description: 'One user blocking another (App Store guideline 1.2). Managed via /me/blocks; effects apply in both directions.';
+    displayName: 'Blockierung';
+    pluralName: 'user-blocks';
+    singularName: 'user-block';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    blocked: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    blocker: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::user-block.user-block'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
   };
 }
 
@@ -1394,8 +1487,10 @@ declare module '@strapi/strapi' {
       'api::driver-settings.driver-settings': ApiDriverSettingsDriverSettings;
       'api::feedback.feedback': ApiFeedbackFeedback;
       'api::match-notification.match-notification': ApiMatchNotificationMatchNotification;
+      'api::report.report': ApiReportReport;
       'api::ride-request.ride-request': ApiRideRequestRideRequest;
       'api::ride.ride': ApiRideRide;
+      'api::user-block.user-block': ApiUserBlockUserBlock;
       'plugin::content-releases.release': PluginContentReleasesRelease;
       'plugin::content-releases.release-action': PluginContentReleasesReleaseAction;
       'plugin::i18n.locale': PluginI18NLocale;

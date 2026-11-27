@@ -19,6 +19,7 @@ import {
 } from './matching';
 import { SAFE_USER_FIELDS } from '../../utils/safe-user';
 import { sumSeats } from '../booking/booking-rules';
+import { allBlockedPairs, isBlockedPair } from '../../utils/blocks';
 
 export interface RankedRide {
   ride: any; // raw entity; the caller (me controller) projects PII-safe fields
@@ -183,9 +184,11 @@ export async function runMatchingForRide(
     populate: { passenger: { select: ['id', 'email', 'first_name'] } },
   });
 
+  const blocked = await allBlockedPairs(strapi);
   let matched = 0;
   let sent = 0;
   for (const g of gesuche) {
+    if (isBlockedPair(blocked, ride.driver?.id, g.passenger?.id)) continue;
     try {
       const result = matchRideToRequest(matchRide, toMatchGesuch(g));
       if (!result.match) {
@@ -231,9 +234,11 @@ export async function runMatchingForGesuch(
     populate: { driver: { select: ['id'] }, waypoints: true },
   });
 
+  const blocked = await allBlockedPairs(strapi);
   let matched = 0;
   let sent = 0;
   for (const ride of rides) {
+    if (isBlockedPair(blocked, ride.driver?.id, gesuch.passenger?.id)) continue;
     try {
       const matchRide = toMatchRide(ride, await seatsConfirmed(strapi, ride.id));
       const result = matchRideToRequest(matchRide, matchGesuch);

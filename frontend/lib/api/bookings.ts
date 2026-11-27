@@ -39,6 +39,7 @@ export async function cancelBooking(documentId: string): Promise<void> {
 // it otherwise (see CONTACT_USER_FIELDS / isContactVisible).
 
 export interface Contact {
+  id?: number; // for reporting/blocking (guideline 1.2)
   first_name: string;
   last_name?: string;
   mobile?: string;

@@ -27,6 +27,7 @@ import {
 } from '@/lib/api/requests';
 import { CardSummary } from '@/components/CardSummary';
 import { PhoneNumber } from '@/components/PhoneNumber';
+import { SafetyActions } from '@/components/SafetyActions';
 import {
   radiusLabel,
   scheduleLabel,
@@ -76,6 +77,13 @@ export default function OverviewPage() {
     (documentId: string) => router.push(`/rides/${documentId}`),
     [router]
   );
+
+  // After blocking someone, drop their Gesuche and rides from the lists at once
+  // (the server hides them from the next load on).
+  const dropUser = useCallback((userId: number) => {
+    setRequests((cur) => cur && cur.filter((r) => r.passenger?.id !== userId));
+    setRides((cur) => cur && cur.filter((r) => r.driver?.id !== userId));
+  }, []);
 
   // Rides load on mount.
   useEffect(() => {
@@ -210,6 +218,7 @@ export default function OverviewPage() {
           canSeeContact={isApprovedDriver}
           view={effectiveView}
           filtersActive={filtersActive}
+          onBlocked={dropUser}
         />
       )}
     </main>
@@ -263,6 +272,7 @@ function RequestsPanel({
   canSeeContact,
   view,
   filtersActive,
+  onBlocked,
 }: {
   requests: RideRequestListItem[] | null;
   filtered: RideRequestListItem[];
@@ -270,6 +280,7 @@ function RequestsPanel({
   canSeeContact: boolean;
   view: 'list' | 'map';
   filtersActive: boolean;
+  onBlocked: (userId: number) => void;
 }) {
   if (error) return <Alert>{error}</Alert>;
   if (requests === null) return <Loading>Gesuche werden geladen…</Loading>;
@@ -291,7 +302,7 @@ function RequestsPanel({
     <ul className="flex flex-col gap-3">
       {filtered.map((req) => (
         <li key={req.documentId ?? req.id}>
-          <RequestCard request={req} canSeeContact={canSeeContact} />
+          <RequestCard request={req} canSeeContact={canSeeContact} onBlocked={onBlocked} />
         </li>
       ))}
     </ul>
@@ -488,9 +499,11 @@ function RideCard({ ride }: { ride: RideListItem }) {
 function RequestCard({
   request,
   canSeeContact,
+  onBlocked,
 }: {
   request: RideRequestListItem;
   canSeeContact: boolean;
+  onBlocked: (userId: number) => void;
 }) {
   const [open, setOpen] = useState(false);
   const when = scheduleLabel(request);
@@ -531,6 +544,15 @@ function RequestCard({
             <Badge>Abfahrt {timeFlexLabel(request.time_window_min, 30)}</Badge>
           </div>
           {canSeeContact && <ContactReveal documentId={request.documentId ?? ''} />}
+          {request.documentId && (
+            <SafetyActions
+              target={{ type: 'ride_request', documentId: request.documentId }}
+              targetLabel="Gesuch"
+              userId={request.passenger?.id}
+              userName={request.passenger?.first_name}
+              onBlocked={() => request.passenger?.id && onBlocked(request.passenger.id)}
+            />
+          )}
         </div>
       )}
     </div>

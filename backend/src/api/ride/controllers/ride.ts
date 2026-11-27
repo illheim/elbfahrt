@@ -26,8 +26,18 @@ import { cappedRecurrenceUntil } from '../../../utils/recurrence';
 import { notifyBookingLater } from '../../booking/booking-notify';
 import { upcomingFilter, berlinToday } from '../../../utils/expiry';
 import { sumSeats, seatsTakenByDate } from '../../booking/booking-rules';
+import { blockedUserIds } from '../../../utils/blocks';
+import { findObjectionable } from '../../../utils/content-filter';
 
-const { ForbiddenError, NotFoundError, UnauthorizedError } = errors;
+/** Refuse notes with objectionable words (guideline 1.2), naming no word. */
+function assertCleanNotes(data: any) {
+  if (data && typeof data.notes === 'string' && findObjectionable(data.notes)) {
+    throw new ValidationError('Notes contain words that are not allowed.', { reason: 'objectionable' });
+  }
+}
+
+
+const { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } = errors;
 
 // Populate spec the read endpoints impose. We REPLACE the client's populate
 // rather than merge it, so a caller can never widen `driver` back to full
@@ -73,6 +83,16 @@ export default factories.createCoreController('api::ride.ride', ({ strapi }) => 
         fields: ['id'],
       });
       for (const r of own as any[]) if (r.documentId) excludeDocIds.push(r.documentId);
+
+      // 1b) Rides of anyone the caller blocked or is blocked by (guideline 1.2).
+      const blocked = [...(await blockedUserIds(strapi, user.id))];
+      if (blocked.length > 0) {
+        const theirs = await strapi.db.query('api::ride.ride').findMany({
+          where: { driver: { id: { $in: blocked } } },
+          select: ['documentId'],
+        });
+        for (const r of theirs) if (r.documentId) excludeDocIds.push(r.documentId);
+      }
     }
 
     // 2) Fully-booked one-off rides. Recurring rides book per date, so they're
@@ -114,6 +134,21 @@ export default factories.createCoreController('api::ride.ride', ({ strapi }) => 
     const ride = response?.data;
     if (!ride) return response;
 
+    // A blocked pair can't see each other's rides — same 404 as "not there".
+    // The driver is looked up directly: the response may not carry it (it is
+    // stripped when the role can't read users), and the check must not depend on that.
+    const viewer = ctx.state.user;
+    if (viewer) {
+      const owner = await strapi.db.query('api::ride.ride').findOne({
+        where: { id: ride.id },
+        populate: { driver: { select: ['id'] } },
+      });
+      const driverId = owner?.driver?.id;
+      if (driverId != null && (await blockedUserIds(strapi, viewer.id)).has(driverId)) {
+        throw new NotFoundError('Ride not found.');
+      }
+    }
+
     // Seats taken per day for upcoming confirmed bookings (counts only — never
     // who booked), so the ride page can show "noch X von Y Plätzen" for the
     // chosen date and cap the seat picker (beta Lfd 12/14).
@@ -142,6 +177,7 @@ export default factories.createCoreController('api::ride.ride', ({ strapi }) => 
     // sanitize the CLIENT fields (no driver), then attach the driver ourselves
     // via the service. This also guarantees the caller can't spoof the driver.
     const data = ctx.request.body?.data ?? {};
+    assertCleanNotes(data);
     await this.validateInput(data, ctx);
     const sanitized = (await this.sanitizeInput(data, ctx)) as Record<string, unknown>;
 
@@ -165,6 +201,7 @@ export default factories.createCoreController('api::ride.ride', ({ strapi }) => 
     await assertRideOwner(strapi, ctx);
     // A ride can never be handed to a different driver.
     if (ctx.request.body?.data) delete ctx.request.body.data.driver;
+    assertCleanNotes(ctx.request.body?.data);
     const result = await super.update(ctx);
 
     // Cancelling a ride also cancels its outstanding bookings, so passengers

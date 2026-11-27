@@ -14,6 +14,7 @@ export type BookingDenialReason =
   | 'in_the_past'
   | 'outside_schedule'
   | 'already_booked'
+  | 'blocked'
   | 'invalid_seats'
   | 'no_seats';
 
@@ -42,6 +43,8 @@ export interface BookingRuleInput {
   seatsTaken: number;
   /** Seats this booking asks for (beta Lfd 14: "echte Mehrfachbuchung"). */
   seatsRequested: number;
+  /** Has either side blocked the other? (guideline 1.2) */
+  blocked?: boolean;
   /** Does this passenger already hold a confirmed seat for this instanceDate? */
   passengerAlreadyBooked: boolean;
 }
@@ -128,6 +131,7 @@ export function evaluateBooking(input: BookingRuleInput): BookingDenialReason | 
   if (input.rideDriverId != null && input.rideDriverId === input.userId) {
     return 'own_ride';
   }
+  if (input.blocked) return 'blocked';
 
   const isRecurring = !!input.rideRecurrence && input.rideRecurrence !== 'none';
   if (isRecurring && !input.instanceDate) return 'needs_instance_date';

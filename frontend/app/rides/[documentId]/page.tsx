@@ -10,13 +10,14 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/auth/useRequireAuth';
 import { ApiError } from '@/lib/api/client';
 import { getRide, seatsFree, type RideListItem } from '@/lib/api/rides';
 import { createBooking } from '@/lib/api/bookings';
 import { Departures } from '@/components/Departures';
+import { SafetyActions } from '@/components/SafetyActions';
 import {
   radiusLabel,
   scheduleLabel,
@@ -45,6 +46,7 @@ const vonPlaetzen = (n: number) => `${n} ${n === 1 ? 'Platz' : 'Plätzen'}`;
 export default function RideDetailPage() {
   const { user, isLoading } = useRequireAuth();
   const { documentId } = useParams<{ documentId: string }>();
+  const router = useRouter();
 
   const [ride, setRide] = useState<RideListItem | null>(null);
   const [status, setStatus] = useState<'loading' | 'ok' | 'notfound' | 'error'>(
@@ -188,6 +190,16 @@ export default function RideDetailPage() {
           </p>
         )}
       </section>
+
+      {!isOwnRide && (
+        <SafetyActions
+          target={{ type: 'ride', documentId: ride.documentId }}
+          targetLabel="Fahrt"
+          userId={ride.driver?.id}
+          userName={ride.driver?.first_name}
+          onBlocked={() => setTimeout(() => router.push('/'), 1500)}
+        />
+      )}
 
       <Departures
         lat={Number(ride.destination_lat)}
@@ -340,6 +352,8 @@ function bookingErrorMessage(e: unknown): string {
       return 'So viele Plätze sind nicht mehr frei. Bitte laden Sie die Seite neu und wählen Sie weniger Plätze.';
     case 'ride_not_active':
       return 'Diese Fahrt ist nicht mehr buchbar.';
+    case 'blocked':
+      return 'Diese Fahrt ist für Sie nicht verfügbar.';
     case 'own_ride':
       return 'Sie können Ihre eigene Fahrt nicht buchen.';
     case 'needs_instance_date':

@@ -17,6 +17,7 @@ import { useRequireAuth } from '@/lib/auth/useRequireAuth';
 import { useAuth } from '@/lib/auth/context';
 import { ApiError } from '@/lib/api/client';
 import { updateProfile, deleteAccount } from '@/lib/api/auth';
+import { BlockedUsers } from '@/components/BlockedUsers';
 import type { User } from '@/lib/api/types';
 
 interface FormState {
@@ -261,6 +262,8 @@ function ProfileForm({ user }: { user: User }) {
           </>
         )}
       </section>
+
+      <BlockedUsers />
 
       <details className="group mt-2 rounded-md border border-red-200 bg-red-50/50">
         <summary className="flex cursor-pointer list-none items-center justify-between p-4 text-sm font-semibold text-red-900 [&::-webkit-details-marker]:hidden">

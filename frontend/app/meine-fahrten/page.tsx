@@ -31,6 +31,7 @@ import {
 } from '@/lib/api/requests';
 import { CardSummary } from '@/components/CardSummary';
 import { PhoneNumber } from '@/components/PhoneNumber';
+import { SafetyActions } from '@/components/SafetyActions';
 import {
   fmtWhen,
   fmtYmd,
@@ -332,6 +333,14 @@ function TripCard({
             </div>
           )}
           {canCancel && <CancelButton onClick={onCancel}>Stornieren</CancelButton>}
+          {contact?.id && (
+            <SafetyActions
+              target={{ type: 'user', userId: contact.id }}
+              targetLabel={contactLabel}
+              userId={contact.id}
+              userName={contact.first_name}
+            />
+          )}
         </div>
       )}
     </div>
@@ -520,7 +529,8 @@ function OfferedRideCard({
                       .join(' ')
                   : '—';
                 return (
-                  <span key={b.documentId} className="text-sm text-neutral-700">
+                  <div key={b.documentId} className="flex flex-col gap-1">
+                  <span className="text-sm text-neutral-700">
                     {name}
                     {(b.seats ?? 1) > 1 && (
                       <span className="text-neutral-500"> · {b.seats} Plätze</span>
@@ -538,6 +548,15 @@ function OfferedRideCard({
                       </>
                     )}
                   </span>
+                  {b.passenger?.id && (
+                    <SafetyActions
+                      target={{ type: 'user', userId: b.passenger.id }}
+                      targetLabel="Mitfahrer:in"
+                      userId={b.passenger.id}
+                      userName={b.passenger.first_name}
+                    />
+                  )}
+                  </div>
                 );
               })}
             </div>

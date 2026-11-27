@@ -35,6 +35,7 @@ import { errors } from '@strapi/utils';
 import { SAFE_USER_FIELDS } from '../../../utils/safe-user';
 import { fulfilMatchingGesuche } from '../../ride/matching-service';
 import { notifyBookingLater } from '../booking-notify';
+import { blockedUserIds } from '../../../utils/blocks';
 import {
   buildBookingScope,
   evaluateBooking,
@@ -63,6 +64,7 @@ function denialError(reason: BookingDenialReason) {
     in_the_past: 'This ride date is in the past.',
     outside_schedule: 'This date is outside the ride’s schedule.',
     already_booked: 'You already have a seat on this ride.',
+    blocked: 'This ride is not available to you.',
     invalid_seats: 'seats must be a whole number between 1 and the seats offered.',
     no_seats: 'Not enough seats left on this ride.',
   };
@@ -192,6 +194,8 @@ export default factories.createCoreController('api::booking.booking', ({ strapi 
       seatsTaken,
       seatsRequested,
       passengerAlreadyBooked,
+      blocked:
+        ride.driver?.id != null && (await blockedUserIds(strapi, user.id)).has(ride.driver.id),
     });
     if (denial) throw denialError(denial);
 

@@ -15,17 +15,29 @@ import { errors } from '@strapi/utils';
 import { SAFE_USER_FIELDS } from '../../../utils/safe-user';
 import { cappedRecurrenceUntil } from '../../../utils/recurrence';
 import { upcomingFilter } from '../../../utils/expiry';
+import { blockedUserIds } from '../../../utils/blocks';
+import { findObjectionable } from '../../../utils/content-filter';
+
+/** Refuse notes with objectionable words (guideline 1.2), naming no word. */
+function assertCleanNotes(data: any) {
+  if (data && typeof data.notes === 'string' && findObjectionable(data.notes)) {
+    throw new ValidationError('Notes contain words that are not allowed.', { reason: 'objectionable' });
+  }
+}
+
 import {
   GESUCH_CONTACT_ENABLED,
   gesuchContact,
   isApprovedDriver,
 } from '../ride-request-rules';
 
-const { ForbiddenError, NotFoundError, UnauthorizedError } = errors;
+const { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } = errors;
 
 // Read endpoints REPLACE the client's populate so `passenger` PII can't be
 // widened via ?populate.
-const READ_POPULATE = { passenger: { fields: [...SAFE_USER_FIELDS] } } as const;
+// `id` is explicit: Strapi drops it when `fields` is set, and the block check
+// (and the client's "is this mine") needs it.
+const READ_POPULATE = { passenger: { fields: ['id', ...SAFE_USER_FIELDS] } } as const;
 
 /** Load the request by documentId and assert the caller is its passenger. */
 async function assertRequestOwner(strapi: any, ctx: any) {
@@ -57,8 +69,17 @@ export default factories.createCoreController(
         const own = await strapi
           .documents('api::ride-request.ride-request')
           .findMany({ filters: { passenger: { id: user.id } }, fields: ['id'] });
-        const ownDocIds = own.map((r: any) => r.documentId).filter(Boolean);
-        if (ownDocIds.length > 0) scope.push({ documentId: { $notIn: ownDocIds } });
+        const hidden = own.map((r: any) => r.documentId).filter(Boolean);
+        // Gesuche of anyone the caller blocked or is blocked by (guideline 1.2).
+        const blocked = [...(await blockedUserIds(strapi, user.id))];
+        if (blocked.length > 0) {
+          const theirs = await strapi.db.query('api::ride-request.ride-request').findMany({
+            where: { passenger: { id: { $in: blocked } } },
+            select: ['documentId'],
+          });
+          for (const r of theirs) if (r.documentId) hidden.push(r.documentId);
+        }
+        if (hidden.length > 0) scope.push({ documentId: { $notIn: hidden } });
       }
       ctx.query.filters = { $and: ctx.query.filters ? [ctx.query.filters, ...scope] : scope };
       return super.find(ctx);
@@ -67,6 +88,21 @@ export default factories.createCoreController(
     async findOne(ctx) {
       ctx.query = { ...ctx.query, populate: READ_POPULATE };
       const response = await super.findOne(ctx);
+
+      // Blocked pair → as if it weren't there (no contact reveal either).
+      // Owner looked up directly, independent of what the response carries.
+      const viewer = ctx.state.user;
+      const rowId = (response as any)?.data?.id;
+      if (viewer && rowId != null) {
+        const row = await strapi.db.query('api::ride-request.ride-request').findOne({
+          where: { id: rowId },
+          populate: { passenger: { select: ['id'] } },
+        });
+        const ownerId = row?.passenger?.id;
+        if (ownerId != null && (await blockedUserIds(strapi, viewer.id)).has(ownerId)) {
+          throw new NotFoundError('Ride request not found.');
+        }
+      }
 
       // A Gesuch is an invitation to be contacted, but only an approved driver
       // — the person who can actually give the ride — gets the number. The list
@@ -109,6 +145,7 @@ export default factories.createCoreController(
       // passenger"); validate/sanitize client fields, then attach passenger
       // through the service.
       const data = ctx.request.body?.data ?? {};
+      assertCleanNotes(data);
       await this.validateInput(data, ctx);
       const sanitized = (await this.sanitizeInput(data, ctx)) as Record<string, unknown>;
 
@@ -131,6 +168,7 @@ export default factories.createCoreController(
     async update(ctx) {
       await assertRequestOwner(strapi, ctx);
       if (ctx.request.body?.data) delete ctx.request.body.data.passenger;
+      assertCleanNotes(ctx.request.body?.data);
       return super.update(ctx);
     },
 

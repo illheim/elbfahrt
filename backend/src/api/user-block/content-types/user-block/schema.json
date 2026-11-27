@@ -1,0 +1,15 @@
+{
+  "kind": "collectionType",
+  "collectionName": "user_blocks",
+  "info": {
+    "singularName": "user-block",
+    "pluralName": "user-blocks",
+    "displayName": "Blockierung",
+    "description": "One user blocking another (App Store guideline 1.2). Managed via /me/blocks; effects apply in both directions."
+  },
+  "options": { "draftAndPublish": false },
+  "attributes": {
+    "blocker": { "type": "relation", "relation": "manyToOne", "target": "plugin::users-permissions.user" },
+    "blocked": { "type": "relation", "relation": "manyToOne", "target": "plugin::users-permissions.user" }
+  }
+}

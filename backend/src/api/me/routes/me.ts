@@ -10,7 +10,8 @@
  *
  * Because they're normal content-api routes, the Authenticated role must be
  * granted `me.updateProfile`, `me.listBookings`, `me.deleteAccount` and
- * `me.gesuchMatches` in Settings → Users & Permissions → Roles (Public stays
+ * `me.gesuchMatches`, `me.listBlocks`, `me.blockUser` and `me.unblockUser`
+ * in Settings → Users & Permissions → Roles (Public stays
  * off). The controller still null-checks ctx.state.user as defence-in-depth.
  */
 
@@ -35,6 +36,21 @@ export default {
       method: 'GET',
       path: '/me/requests/:id/matches',
       handler: 'api::me.me.gesuchMatches',
+    },
+    {
+      method: 'GET',
+      path: '/me/blocks',
+      handler: 'api::me.me.listBlocks',
+    },
+    {
+      method: 'POST',
+      path: '/me/blocks',
+      handler: 'api::me.me.blockUser',
+    },
+    {
+      method: 'DELETE',
+      path: '/me/blocks/:userId',
+      handler: 'api::me.me.unblockUser',
     },
   ],
 };

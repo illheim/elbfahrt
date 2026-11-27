@@ -336,3 +336,12 @@ describe('several seats per booking (beta Lfd 14)', () => {
     ).toEqual({ '2026-11-01': 3, '2026-11-02': 1, once: 2 });
   });
 });
+
+describe('blocked users (guideline 1.2)', () => {
+  it('a blocked pair cannot book each other, before any seat check', () => {
+    expect(evaluateBooking(base({ blocked: true }))).toBe('blocked');
+    expect(evaluateBooking(base({ blocked: true, seatsTaken: 3 }))).toBe('blocked');
+    expect(evaluateBooking(base({ blocked: false }))).toBeNull();
+  });
+});
+

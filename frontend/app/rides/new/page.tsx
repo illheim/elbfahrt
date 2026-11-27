@@ -174,7 +174,10 @@ export default function NewRidePage() {
       setError(
         err instanceof ApiError && err.status === 403
           ? 'Nur verifizierte Fahrer:innen können Fahrten anbieten.'
-          : 'Fahrt konnte nicht gespeichert werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut.'
+          : saveErrorMessage(
+              err,
+              'Fahrt konnte nicht gespeichert werden. Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut.'
+            ) ?? 'Fahrt konnte nicht gespeichert werden. Bitte erneut versuchen.'
       );
       setSubmitting(false);
     }
@@ -479,3 +482,13 @@ function fmtDuration(s: number): string {
 const inputClass =
   'w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-base ' +
   'focus:border-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900';
+
+function saveErrorMessage(err: unknown, fallback: string): string | null {
+  if (!(err instanceof ApiError)) return null;
+  const d = err.details as { reason?: string; details?: { reason?: string } } | undefined;
+  const reason = d?.details?.reason ?? d?.reason;
+  if (reason === 'objectionable') {
+    return 'Ihre Hinweise enthalten Wörter, die auf elb-fahrt.de nicht erlaubt sind. Bitte formulieren Sie sie um.';
+  }
+  return fallback;
+}
