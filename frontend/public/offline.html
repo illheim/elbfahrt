@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keine Verbindung – elb-fahrt.de</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         background: #f3f5f1; color: #1f2d3a; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 22rem; padding: 2rem 1.5rem; text-align: center; }
+  img { width: 96px; height: 96px; border-radius: 22px; }
+  h1 { font-size: 1.4rem; margin: 1.25rem 0 .5rem; }
+  p { line-height: 1.5; color: #4a5a66; margin: 0 0 1.5rem; }
+  button { font: inherit; font-weight: 600; color: #fff; background: #1f2d3a; border: 0; border-radius: .5rem;
+           padding: .8rem 1.4rem; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/icons/icon-192.png" alt="">
+  <h1>Keine Verbindung</h1>
+  <p>elb-fahrt.de braucht eine Internetverbindung, damit Fahrten und Plätze immer aktuell sind.
+     Bitte prüfen Sie Ihr Netz und versuchen Sie es erneut.</p>
+  <button type="button" onclick="location.reload()">Erneut versuchen</button>
+</main>
+<script>window.addEventListener('online', () => location.reload());</script>
+</body>
+</html>

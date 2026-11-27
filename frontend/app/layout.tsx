@@ -4,6 +4,7 @@ import "./globals.css";
 import { AuthProvider } from "@/lib/auth/context";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
+import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -18,6 +19,12 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "elb-fahrt.de",
   description: "Mitfahrgelegenheiten im Elbmarsch",
+  // Home-screen app on iOS ("Zum Home-Bildschirm"): own window, own name.
+  appleWebApp: {
+    capable: true,
+    title: "elb-fahrt",
+    statusBarStyle: "default",
+  },
 };
 
 // Mobile-first: lock the viewport so iOS doesn't auto-zoom on focused inputs.
@@ -26,7 +33,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
-  themeColor: "#0a0a0a",
+  // Matches the white header, so the browser bar / status bar blends in.
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({
@@ -45,6 +53,7 @@ export default function RootLayout({
           {children}
           <Footer />
         </AuthProvider>
+        <ServiceWorkerRegistration />
       </body>
     </html>
   );
