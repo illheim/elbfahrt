@@ -228,6 +228,100 @@ Notes:
 
 ---
 
+## Operations: where things live
+
+A cheat sheet for running the live site — which console holds what, and the
+non-obvious paths. Keep it current when something moves.
+
+### Server (Hetzner Cloud)
+
+- Repo checkout: `/root/elb-fahrt.de`, `main` branch. The server only **pulls**
+  (over HTTPS, no credentials); commits are made elsewhere and pushed to GitHub.
+- Deploy: `git pull`, then rebuild what changed — usually both:
+  `docker compose -f docker-compose.yml up -d --build --force-recreate strapi frontend`.
+  `git status` saying "up to date with origin/main" only compares against the
+  last *successful* fetch — check `git log -1 --oneline` after pulling.
+- Containers: `elbfahrt-strapi`, `elbfahrt-frontend`, `elbfahrt-postgres`,
+  `elbfahrt-caddy`, `elbfahrt-nominatim`, `elbfahrt-osrm`, `elbfahrt-bugsink`.
+- Logs: `docker logs --since 1h elbfahrt-strapi`. Logs are lost when a
+  container is recreated (every deploy) — grep for what you need before rebuilding.
+  Useful prefixes: `[matching]`, `[booking-mail]`, `[feedback]`, `[report]`, `[cleanup]`.
+- A changed `.env` value takes effect with `docker compose -f docker-compose.yml up -d strapi`
+  (no rebuild); check with `docker exec elbfahrt-strapi printenv FEEDBACK_EMAIL`.
+
+### Settings that reach the backend
+
+Only variables listed under `strapi.environment` in `docker-compose.yml` reach
+the container. Today that is the database, secrets, `PUBLIC_URL`, `SMTP_*`
+(without `SMTP_REPLY_TO`), `SENTRY_DSN` and `FEEDBACK_EMAIL`.
+
+| Variable | Effect | In compose? |
+| --- | --- | --- |
+| `FEEDBACK_EMAIL` | Recipient of feedback (`/feedback`) **and** reports ("Melden") | yes |
+| `REPORT_EMAIL` | Separate recipient for reports; falls back to `FEEDBACK_EMAIL` | no — add a line to use it |
+| `SMTP_REPLY_TO` | Reply-to of app mails (default: `SMTP_FROM`) | no — add a line to use it |
+| `BOOKING_NOTIFY_ENABLED=false` | Stops booking/cancellation mails | no |
+| `MATCH_NOTIFY_ENABLED=false` | Stops match mails | no |
+| `FEEDBACK_ENABLED=false` | Closes the feedback form | no |
+| `CRON_ENABLED=false` | Stops the nightly cleanup (03:17) | no |
+| `FRONTEND_URL` | Base of links in mails (default `https://elb-fahrt.de`) | no |
+
+To use one marked "no", add `- NAME=${NAME:-}` to `strapi.environment`, set it in
+`.env`, and recreate the container.
+
+### Backups
+
+- Cron (root): `30 3 * * * /root/pg-backup.sh >> /root/backups/backup.log 2>&1`.
+  `/root/pg-backup.sh` is a separate copy of `scripts/pg-backup.sh`.
+- Dumps: `/root/backups/elbfahrt-YYYYMMDD-HHMMSS.sql.gz` (~50 KB). Manual run:
+  `sudo scripts/pg-backup.sh`. Take one before any data change by hand.
+- On the server only for now — an off-box copy (Hetzner Storage Box) is planned.
+
+### Email (Hetzner Webhosting, konsoleH)
+
+- Sending: `SMTP_HOST=mail.your-server.de`, port 587 (STARTTLS), as
+  `no-reply@elb-fahrt.de`. Mail leaves via `www751.your-server.de` (167.235.121.177).
+- **In konsoleH, select the domain `elb-fahrt.de` itself, not the hosting
+  package** — only then does "E-Mail" show Mailboxen, DKIM etc. At package
+  level it shows only "Maillog".
+  - New mailbox: domain › E-Mail › Mailboxen › Neue Mailbox. "Kopie an" (when
+    editing a mailbox) forwards a copy to another address.
+  - DKIM: domain › E-Mail › DKIM. Selector `default2608`.
+- Webmail: `webmail.your-server.de` (username = full address). IMAP
+  `mail.your-server.de` 993/SSL or 143/STARTTLS.
+- Bounces of app mails land in the `no-reply@elb-fahrt.de` mailbox.
+
+### DNS (Strato — registrar and DNS for elb-fahrt.de)
+
+- SPF (TXT at the root): `v=spf1 a:www751.your-server.de ~all` — exactly one `v=spf1` record.
+- DKIM (TXT `default2608._domainkey`): the key from konsoleH pasted as **one
+  continuous string without quotes**. konsoleH shows it as several quoted
+  pieces (`"v=DKIM1;p=MIIB…" "…"`); pasting those quotes breaks the key
+  (Gmail reports `dkim=fail`).
+- DMARC: Strato's default rule (`p=reject`). Fine as long as DKIM passes.
+- Check a delivery: send an app mail to a Gmail address › ⋮ › "Original anzeigen"
+  → `SPF: PASS`, `DKIM: PASS`, `DMARC: PASS`. A `550 5.7.26` bounce = DMARC rejection.
+
+### Strapi admin (`https://api.elb-fahrt.de/admin`)
+
+- **Permissions:** Settings › Users & Permissions Plugin › Roles › **Authenticated**.
+  New endpoints appear only after the backend with that code is running.
+  Must be ticked: ride, ride-request, booking (find, findOne, create, update,
+  delete) · Me (updateProfile, listBookings, deleteAccount, gesuchMatches,
+  listBlocks, blockUser, unblockUser) · Feedback (create) · Report (create).
+  **Public** stays off for all of these.
+- **Reset password page:** Users & Permissions › Advanced settings ›
+  `https://elb-fahrt.de/passwort-zuruecksetzen`. Email texts: Users & Permissions › Email templates.
+- **Drivers:** Driver Settings › auto-approve (off = new drivers wait for
+  review). Approve or block an account: Content Manager › User ›
+  `driver_status` / `blocked`.
+- **Reports ("Meldung"):** Content Manager › Meldung. Act (deactivate the ride
+  or Gesuch by setting its status to `cancelled`, or block the account), then
+  set the report to `erledigt`. Apple expects timely responses.
+- **Feedback:** Content Manager › Feedback, with a status for triage.
+
+---
+
 ## Error monitoring
 
 Errors from both the frontend and Strapi are reported to a **self‑hosted

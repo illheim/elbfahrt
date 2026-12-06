@@ -21,11 +21,43 @@ import { useRequireAuth } from '@/lib/auth/useRequireAuth';
 import { ApiError } from '@/lib/api/client';
 import { getRoute, type GeoResult, type RouteInfo } from '@/lib/api/geo';
 import { createRide } from '@/lib/api/rides';
+import { getRideRequest } from '@/lib/api/requests';
 import { AddressField } from '@/components/AddressField';
 import { RadiusSlider } from '@/components/RadiusSlider';
 import { TimeWindowSlider } from '@/components/TimeWindowSlider';
 import { toDateTimeLocalValue } from '@/lib/datetime';
 import type { Recurrence } from '@/lib/api/types';
+
+/** `?gesuch=<documentId>` from "Fahrt dazu anbieten" on a Gesuch card (Lfd 6). */
+function gesuchFromQuery(): string {
+  if (typeof window === 'undefined') return '';
+  return new URLSearchParams(window.location.search).get('gesuch') ?? '';
+}
+
+/**
+ * A recurring Gesuch's series start can lie in the past. Keep its time of day
+ * but roll the date forward to the next day it runs (weekly: a chosen weekday,
+ * ISO 1 = Mo … 7 = So), so the prefilled departure is valid.
+ */
+function nextDeparture(
+  iso: string,
+  recurrence: Recurrence,
+  weekdays: number[] | null
+): Date {
+  const d = new Date(iso);
+  if (recurrence === 'none') return d;
+  const now = Date.now();
+  for (let i = 0; i < 400 && (d.getTime() < now || !runsOn(d, recurrence, weekdays)); i++) {
+    d.setDate(d.getDate() + 1);
+  }
+  return d;
+}
+
+function runsOn(d: Date, recurrence: Recurrence, weekdays: number[] | null): boolean {
+  const iso = d.getDay() === 0 ? 7 : d.getDay();
+  if (recurrence === 'weekly') return !weekdays?.length || weekdays.includes(iso);
+  return true;
+}
 
 const RoutePreview = dynamic(
   () => import('@/components/RoutePreview').then((m) => m.RoutePreview),
@@ -68,6 +100,49 @@ export default function NewRidePage() {
   const [until, setUntil] = useState('');
   const [seats, setSeats] = useState(1);
   const [notes, setNotes] = useState('');
+
+  // "Fahrt dazu anbieten" (Lfd 6): prefill from a Gesuch. The form remounts
+  // (formKey) once the data is in, so the address fields pick up their text.
+  const [gesuchFor, setGesuchFor] = useState<{ name: string } | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const prefilled = useRef(false);
+
+  useEffect(() => {
+    const id = gesuchFromQuery();
+    if (!id || prefilled.current || !user || user.driver_status !== 'approved') return;
+    let active = true;
+    getRideRequest(id)
+      .then((g) => {
+        if (!active || !g) return;
+        prefilled.current = true;
+        setOrigin({ label: g.origin_address, lat: g.origin_lat, lng: g.origin_lng });
+        setDestination({
+          label: g.destination_address,
+          lat: g.destination_lat,
+          lng: g.destination_lng,
+        });
+        setDeparture(
+          toDateTimeLocalValue(
+            nextDeparture(g.departure_at, g.recurrence, g.recurrence_weekdays)
+          )
+        );
+        if (g.return_at && new Date(g.return_at).getTime() > Date.now()) {
+          setRet(toDateTimeLocalValue(new Date(g.return_at)));
+        }
+        setRecurrence(g.recurrence);
+        setWeekdays(g.recurrence_weekdays ?? []);
+        setUntil(g.recurrence_until ?? '');
+        setSeats(Math.max(1, Math.min(8, g.seats_needed)));
+        setGesuchFor({ name: g.passenger?.first_name ?? '' });
+        setFormKey((k) => k + 1);
+      })
+      .catch(() => {
+        // Gesuch gone or hidden — fall back to an empty form.
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -223,7 +298,17 @@ export default function NewRidePage() {
         </Link>
       </header>
 
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+      {gesuchFor && (
+        <p className="rounded-md border border-warm-100 bg-warm-100/50 p-3 text-sm text-neutral-700">
+          Vorausgefüllt aus dem Gesuch
+          {gesuchFor.name ? ` von ${gesuchFor.name}` : ''}. Bitte prüfen und bei
+          Bedarf anpassen. Nach dem Veröffentlichen wird{' '}
+          {gesuchFor.name || 'die suchende Person'} per E-Mail benachrichtigt (falls
+          eingeschaltet) und kann die Fahrt direkt buchen.
+        </p>
+      )}
+
+      <form key={formKey} className="flex flex-col gap-4" onSubmit={handleSubmit}>
         <AddressField
           label="Start"
           value={origin}

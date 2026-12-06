@@ -6,7 +6,9 @@
  * Two tabs: "Angebote" (ride offers — list/map, filterable) and "Gesuche" (ride
  * requests — a list of who's looking for a lift). This is how a driver sees the
  * demand. Approved drivers can reveal a requester's contact on a Gesuch card
- * (on-demand, per Gesuch) to arrange the ride directly.
+ * (on-demand, per Gesuch) to arrange the ride directly, or offer a matching
+ * ride ("Fahrt dazu anbieten", Lfd 6): the ride composer opens prefilled from
+ * the Gesuch, and publishing it triggers the match mail to the requester.
  *
  * Data: GET /api/rides and GET /api/ride-requests, both returning only PII-safe
  * person fields. Filtering is client-side.
@@ -543,6 +545,14 @@ function RequestCard({
             {radiusLabel(request) && <Badge>{radiusLabel(request)}</Badge>}
             <Badge>Abfahrt {timeFlexLabel(request.time_window_min, 30)}</Badge>
           </div>
+          {canSeeContact && request.documentId && (
+            <Link
+              href={`/rides/new?gesuch=${request.documentId}`}
+              className="self-start rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-700"
+            >
+              Fahrt dazu anbieten
+            </Link>
+          )}
           {canSeeContact && <ContactReveal documentId={request.documentId ?? ''} />}
           {request.documentId && (
             <SafetyActions

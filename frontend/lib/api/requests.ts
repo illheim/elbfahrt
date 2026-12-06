@@ -106,6 +106,20 @@ export interface GesuchContact {
   is_guardian: boolean;
 }
 
+/**
+ * One Gesuch by documentId (single-item read). Used to prefill the ride
+ * composer when a driver offers a ride for a Gesuch (Lfd 6, "Fahrt dazu
+ * anbieten"). Blocked pairs get a 404 from the backend.
+ */
+export async function getRideRequest(
+  documentId: string
+): Promise<RideRequestListItem | null> {
+  const res = await api<SingleResponse<RideRequestListItem>>(
+    `/api/ride-requests/${documentId}`
+  );
+  return res.data ?? null;
+}
+
 /** Fetch a Gesuch's contact. Returns null if the caller isn't an approved driver. */
 export async function getRideRequestContact(
   documentId: string
