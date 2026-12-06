@@ -21,7 +21,7 @@
 
 import { factories } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
-import { SAFE_USER_FIELDS } from '../../../utils/safe-user';
+import { SAFE_USER_FIELDS, attachSafeUser } from '../../../utils/safe-user';
 import { cappedRecurrenceUntil } from '../../../utils/recurrence';
 import { notifyBookingLater } from '../../booking/booking-notify';
 import { upcomingFilter, berlinToday } from '../../../utils/expiry';
@@ -125,6 +125,7 @@ export default factories.createCoreController('api::ride.ride', ({ strapi }) => 
     for (const r of response?.data ?? []) {
       if (freeByDoc.has(r.documentId)) r.seats_free = freeByDoc.get(r.documentId);
     }
+    await attachSafeUser(strapi, 'api::ride.ride', 'driver', response?.data ?? []);
     return response;
   },
 
@@ -162,6 +163,8 @@ export default factories.createCoreController('api::ride.ride', ({ strapi }) => 
       select: ['seats', 'instance_date'],
     });
     ride.seats_taken = seatsTakenByDate(bookings);
+    // Who offers the ride, shown before booking (beta feedback 06.12.).
+    await attachSafeUser(strapi, 'api::ride.ride', 'driver', [ride]);
     return response;
   },
 

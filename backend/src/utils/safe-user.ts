@@ -29,3 +29,40 @@ export const SAFE_USER_FIELDS = ['first_name'] as const;
  * not surface email or address.
  */
 export const CONTACT_USER_FIELDS = ['first_name', 'last_name', 'mobile'] as const;
+
+/**
+ * Put `{ id, first_name }` of each row's user relation (a Ride's `driver`, a
+ * RideRequest's `passenger`) onto the response rows ourselves.
+ *
+ * Strapi strips a populated users-permissions relation from content-API output
+ * when the caller's role may not read users — and granting that would open
+ * /api/users. So the READ_POPULATE `fields` allowlist alone left the name
+ * empty: riders couldn't see who offers a ride before booking (beta feedback
+ * 06.12.), nor block them. Rows are matched by their numeric `id`.
+ */
+export async function attachSafeUser(
+  strapi: any,
+  uid: string,
+  relation: 'driver' | 'passenger',
+  rows: any[]
+): Promise<void> {
+  const ids = rows.map((r) => r?.id).filter((id): id is number => typeof id === 'number');
+  if (ids.length === 0) return;
+  const found = await strapi.db.query(uid).findMany({
+    where: { id: { $in: ids } },
+    select: ['id'],
+    populate: { [relation]: { select: ['id', ...SAFE_USER_FIELDS] } },
+  });
+  const byId = new Map<number, any>(found.map((f: any) => [f.id, f[relation]]));
+  for (const row of rows) {
+    const u = byId.get(row?.id);
+    row[relation] = u ? pickSafeUser(u) : null;
+  }
+}
+
+/** Reduce a user row to the browse-safe tier (`id` + SAFE_USER_FIELDS). */
+export function pickSafeUser(u: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { id: u.id };
+  for (const f of SAFE_USER_FIELDS) out[f] = u[f] ?? null;
+  return out;
+}

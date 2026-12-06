@@ -167,6 +167,17 @@ export default function RideDetailPage() {
           {scheduleLabel(ride, true)}
         </div>
 
+        {/* Who drives, before booking (beta feedback 06.12.: "wenn man den
+            nicht mag, bucht man nicht"). */}
+        {ride.driver?.first_name && !isOwnRide && (
+          <div className="text-sm text-neutral-700">
+            Angeboten von{' '}
+            <span className="font-semibold text-neutral-900">
+              {ride.driver.first_name}
+            </span>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="rounded-full bg-warm-100 px-2 py-1 font-medium text-warm-600">
             {freeNow === null
@@ -177,9 +188,6 @@ export default function RideDetailPage() {
                   : 'ausgebucht'
                 : `noch ${freeNow} von ${vonPlaetzen(ride.seats_total)} frei`}
           </span>
-          {ride.driver?.first_name && (
-            <Badge>Fahrer:in: {ride.driver.first_name}</Badge>
-          )}
           {radiusLabel(ride) && <Badge>{radiusLabel(ride)}</Badge>}
           <Badge>Abfahrt {timeFlexLabel(ride.time_window_min, 0)}</Badge>
         </div>

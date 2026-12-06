@@ -12,7 +12,7 @@
 
 import { factories } from '@strapi/strapi';
 import { errors } from '@strapi/utils';
-import { SAFE_USER_FIELDS } from '../../../utils/safe-user';
+import { SAFE_USER_FIELDS, attachSafeUser } from '../../../utils/safe-user';
 import { cappedRecurrenceUntil } from '../../../utils/recurrence';
 import { upcomingFilter } from '../../../utils/expiry';
 import { blockedUserIds } from '../../../utils/blocks';
@@ -82,7 +82,9 @@ export default factories.createCoreController(
         if (hidden.length > 0) scope.push({ documentId: { $notIn: hidden } });
       }
       ctx.query.filters = { $and: ctx.query.filters ? [ctx.query.filters, ...scope] : scope };
-      return super.find(ctx);
+      const response: any = await super.find(ctx);
+      await attachSafeUser(strapi, 'api::ride-request.ride-request', 'passenger', response?.data ?? []);
+      return response;
     },
 
     async findOne(ctx) {
@@ -134,6 +136,11 @@ export default factories.createCoreController(
         if (contact) (response as any).data.contact = contact;
       }
 
+      if ((response as any)?.data) {
+        await attachSafeUser(strapi, 'api::ride-request.ride-request', 'passenger', [
+          (response as any).data,
+        ]);
+      }
       return response;
     },
 
